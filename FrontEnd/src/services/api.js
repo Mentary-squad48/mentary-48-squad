@@ -9,73 +9,101 @@ export class ApiError extends Error {
   }
 }
 
-// Pega o token da sessão atual (o SDK renova se estiver perto de expirar).
-async function authHeader() {
+async function getToken() {
   const { data } = await supabase.auth.getSession()
-  const token = data.session?.access_token
-  return token ? { Authorization: `Bearer ${token}` } : {}
+  return data.session?.access_token ?? null
 }
 
-async function readError(res) {
-  try {
-    const data = await res.json()
-    return data.message ?? data.error ?? `Erro ${res.status}`
-  } catch {
-    return `Erro ${res.status}`
+// Tenta renovar a sessão. Se nem isso der, a sessão acabou de verdade: desloga.
+async function refreshToken() {
+  const { data, error } = await supabase.auth.refreshSession()
+  if (error || !data.session) {
+    await supabase.auth.signOut()
+    return null
   }
+  return data.session.access_token
 }
 
-async function handleUnauthorized() {
-  await supabase.auth.signOut() // o PrivateRoute redireciona para /login
-  throw new ApiError('Sessão expirada. Entre novamente.', 401)
+const messageOf = (body, status) => body?.message ?? body?.error ?? `Erro ${status}`
+
+function rejected(status, body) {
+  if (status === 401) {
+    console.error('[API] 401: a API recusou o token.', body)
+    return new ApiError(`A API recusou o login (401): ${messageOf(body, status)}`, 401)
+  }
+  return new ApiError(messageOf(body, status), status)
 }
 
-export async function api(path, { method = 'GET', body, signal } = {}) {
-  let res
+const offline = () => new ApiError('Não foi possível conectar à API. Ela está rodando?', 0)
+
+/* ---------- JSON ---------- */
+
+async function send(path, { method = 'GET', body, signal }, token) {
   try {
-    res = await fetch(`${BASE_URL}${path}`, {
+    const res = await fetch(`${BASE_URL}${path}`, {
       method,
       headers: {
-        ...(await authHeader()),
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
       signal,
     })
+    let data = null
+    try { data = await res.json() } catch { /* 204 ou corpo vazio */ }
+    return { status: res.status, data }
   } catch (err) {
     if (err.name === 'AbortError') throw err
-    throw new ApiError('Não foi possível conectar à API. Ela está rodando?', 0)
+    throw offline()
   }
-
-  if (res.status === 401) return handleUnauthorized()
-  if (!res.ok) throw new ApiError(await readError(res), res.status)
-  return res.status === 204 ? null : res.json()
 }
 
-// Upload multipart com progresso (fetch não informa progresso de envio).
-export async function apiUpload(path, file, onProgress) {
-  const headers = await authHeader()
+export async function api(path, options = {}) {
+  let r = await send(path, options, await getToken())
 
+  if (r.status === 401) {
+    const token = await refreshToken()
+    if (!token) throw new ApiError('Sessão expirada. Entre novamente.', 401)
+    r = await send(path, options, token)
+  }
+
+  if (r.status >= 200 && r.status < 300) return r.data
+  throw rejected(r.status, r.data)
+}
+
+/* ---------- Upload multipart com progresso ---------- */
+
+function xhrUpload(path, file, token, onProgress) {
   return new Promise((resolve, reject) => {
     const form = new FormData()
     form.append('file', file) // campo esperado pela API: "file"
 
     const xhr = new XMLHttpRequest()
     xhr.open('POST', `${BASE_URL}${path}`)
-    Object.entries(headers).forEach(([k, v]) => xhr.setRequestHeader(k, v))
+    if (token) xhr.setRequestHeader('Authorization', `Bearer ${token}`)
 
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress?.(Math.round((e.loaded / e.total) * 100))
     }
-    xhr.onerror = () => reject(new ApiError('Não foi possível conectar à API. Ela está rodando?', 0))
+    xhr.onerror = () => reject(offline())
     xhr.onload = () => {
       let data = null
       try { data = JSON.parse(xhr.responseText) } catch { /* corpo vazio */ }
-
-      if (xhr.status === 401) return handleUnauthorized().catch(reject)
-      if (xhr.status >= 200 && xhr.status < 300) return resolve(data)
-      reject(new ApiError(data?.message ?? data?.error ?? `Erro ${xhr.status}`, xhr.status))
+      resolve({ status: xhr.status, data })
     }
     xhr.send(form)
   })
+}
+
+export async function apiUpload(path, file, onProgress) {
+  let r = await xhrUpload(path, file, await getToken(), onProgress)
+
+  if (r.status === 401) {
+    const token = await refreshToken()
+    if (!token) throw new ApiError('Sessão expirada. Entre novamente.', 401)
+    r = await xhrUpload(path, file, token, onProgress)
+  }
+
+  if (r.status >= 200 && r.status < 300) return r.data
+  throw rejected(r.status, r.data)
 }

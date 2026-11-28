@@ -29,11 +29,19 @@ function Extrator() {
         const doc = await getDocument(file.documentId)
         if (!alive) return
         setError('')
-        if (doc.status === 'PROCESSADO') setFile((f) => ({ ...f, status: 'pronto', doc }))
-        else if (doc.status === 'ERRO')
+        if (doc.status === 'PROCESSADO') {
+          setFile((f) => ({ ...f, status: 'pronto', doc }))
+        } else if (doc.status === 'ERRO') {
           setFile((f) => ({ ...f, status: 'erro', error: 'A IA não conseguiu processar este documento.' }))
+        }
       } catch (err) {
-        if (alive) setError(err.message) // falha de rede pontual: continua tentando
+        if (!alive) return
+        if (err.status === 401 || err.status === 404) {
+          // erro que não vai se resolver sozinho: para de consultar e mostra o motivo
+          setFile((f) => ({ ...f, status: 'erro', error: err.message }))
+        } else {
+          setError(err.message) // falha de rede pontual: continua tentando
+        }
       }
     }
 
