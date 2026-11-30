@@ -6,12 +6,15 @@ import FileCard from '../../components/filecard'
 import ThemeToggle from '../../components/themetoggle'
 import { useExtracao } from '../../contexts/ExtracaoContext'
 import { getDocument, retryDocument, uploadDocument } from '../../services/documents'
+import { rememberFile } from '../../services/sessionFiles'
 import avatar from '../../assets/avatar.png'
 import './style.css'
 
-const POLL_MS = 3000
+const POLL_MS = 2000
 
-// Ciclo do arquivo: enviando -> processando (PENDENTE na API) -> pronto (PROCESSADO) | erro (ERRO)
+// Fluxo: 1) envia o arquivo e recebe o id do documento
+//        2) consulta GET /documents/:id a cada 2 s enquanto statusProcessamento for PENDENTE
+//        3) PROCESSADO -> libera a revisão com as questões; ERRO -> permite tentar de novo
 function Extrator() {
   const navigate = useNavigate()
   const { load } = useExtracao()
@@ -19,7 +22,6 @@ function Extrator() {
   const [error, setError] = useState('')
   const attempt = useRef(0) // ignora respostas de envios que já foram substituídos/removidos
 
-  // Consulta a API até o documento sair de PENDENTE.
   useEffect(() => {
     if (file?.status !== 'processando' || !file.documentId) return
     let alive = true
@@ -29,7 +31,11 @@ function Extrator() {
         const doc = await getDocument(file.documentId)
         if (!alive) return
         setError('')
-        if (doc.status === 'PROCESSADO') {
+
+        // Se o status vier com um nome inesperado mas já houver questões, também libera.
+        const pronto = doc.status === 'PROCESSADO' || (doc.status !== 'PENDENTE' && doc.status !== 'ERRO' && doc.questoes.length > 0)
+
+        if (pronto) {
           setFile((f) => ({ ...f, status: 'pronto', doc }))
         } else if (doc.status === 'ERRO') {
           setFile((f) => ({ ...f, status: 'erro', error: 'A IA não conseguiu processar este documento.' }))
@@ -54,7 +60,6 @@ function Extrator() {
   }, [file?.status, file?.documentId])
 
   async function selectFile(selected) {
-    if (file?.url) URL.revokeObjectURL(file.url)
     const id = ++attempt.current
     const url = URL.createObjectURL(selected)
 
@@ -65,11 +70,13 @@ function Extrator() {
       const doc = await uploadDocument(selected, (progress) => {
         if (id === attempt.current) setFile((f) => f && { ...f, progress })
       })
+      // Guarda o arquivo original: ele é usado depois, ao revisar as questões deste documento.
+      rememberFile(doc.id, { url, name: selected.name })
       if (id !== attempt.current) return
       setFile((f) => ({ ...f, documentId: doc.id, status: 'processando' }))
     } catch (err) {
+      URL.revokeObjectURL(url) // envio falhou: o arquivo não será usado
       if (id !== attempt.current) return
-      URL.revokeObjectURL(url)
       setFile(null)
       setError(err.message)
     }
@@ -77,8 +84,7 @@ function Extrator() {
 
   function removeFile() {
     attempt.current++
-    if (file?.url) URL.revokeObjectURL(file.url)
-    setFile(null)
+    setFile(null) // o documento continua no servidor; só limpamos a tela
     setError('')
   }
 
@@ -92,7 +98,7 @@ function Extrator() {
   }
 
   function review() {
-    load(file.doc, { url: file.url, name: file.name }) // Revisão e Resumo leem do contexto
+    load(file.doc, { url: file.url, name: file.name }, 'extracao')
     navigate('/revisao')
   }
 

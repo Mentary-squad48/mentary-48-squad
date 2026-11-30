@@ -27,7 +27,7 @@
   color-scheme: dark;
   --blue: #1a8cff;
   --blue-text: #5ab0ff;
-  --sidebar-bg: #0b3d6e;
+  --sidebar-bg: #0088ff;
   --bg: #121212;
   --gray: #1e1e1e;
   --gray-dark: #2a2a2a;
@@ -71,6 +71,7 @@ button {
 
 .layout__main {
   flex: 1;
+  min-width: 0;
   position: relative;
   padding: 0 36px 48px;
 }
@@ -112,64 +113,103 @@ button {
 .theme-toggle:hover { background: var(--gray-dark); }
 
 /* ---------- Sidebar ---------- */
+/* O "slot" reserva o espaço no layout; a barra em si é fixa e pode abrir por cima do conteúdo. */
+.sidebar-slot { width: 280px; flex-shrink: 0; }
+.sidebar-slot--rail { width: 76px; }
+
 .sidebar {
-  width: 312px;
-  flex-shrink: 0;
-  background: var(--sidebar-bg);
-  color: #fff;
-  padding: 45px 30px;
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 90;
+  height: 100vh;
+  width: 280px;
   display: flex;
   flex-direction: column;
   align-items: center;
+  padding: 28px 22px;
+  background: var(--sidebar-bg);
+  color: #fff;
+  overflow-x: hidden;
+  overflow-y: auto;
+  transition: width 0.22s ease, padding 0.22s ease, box-shadow 0.22s ease;
 }
 
 .sidebar__logo {
-  width: 120px;
-  height: 120px;
-  border-radius: 24px;
+  width: 88px;
+  height: 88px;
+  flex-shrink: 0;
+  border-radius: 20px;
   background: #fafafa;
   color: #0088ff;
   display: flex;
   align-items: center;
   justify-content: center;
+  transition: width 0.22s ease, height 0.22s ease, border-radius 0.22s ease;
 }
+.sidebar__logo svg { width: 62%; height: 62%; }
 
 .sidebar__school {
-  margin-top: 28px;
-  font-size: 30px;
+  margin-top: 20px;
+  font-size: 22px;
   font-weight: 700;
   text-align: center;
   line-height: 1.15;
 }
 
 .sidebar__nav {
-  margin-top: 80px;
+  margin-top: 40px;
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 28px;
+  gap: 8px;
 }
 
 .sidebar__link {
+  width: 100%;
+  min-height: 44px;
   display: flex;
   align-items: center;
-  gap: 18px;
-  min-height: 28px;
-  color: #fff;
-  font-size: 20px;
-  font-weight: 500;
-  text-decoration: none;
-}
-
-.sidebar__link svg { width: 28px; flex-shrink: 0; }
-
-.sidebar--compact { width: 86px; padding: 24px 0; }
-
-.sidebar__menu {
-  background: none;
+  gap: 14px;
+  padding: 8px 12px;
   border: none;
+  border-radius: 12px;
+  background: none;
   color: #fff;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
 }
+.sidebar__link svg { width: 22px; height: 22px; flex-shrink: 0; }
+.sidebar__link:hover { background: rgba(255, 255, 255, 0.14); }
+.sidebar__link.active { background: rgba(255, 255, 255, 0.24); }
+.sidebar__link:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+
+.sidebar__footer { margin-top: auto; width: 100%; padding-top: 24px; }
+
+/* Barra só de ícones (Revisão, Resumo e telas pequenas): abre ao passar o mouse, focar ou tocar */
+.sidebar-slot--rail .sidebar { width: 76px; padding: 28px 10px; }
+
+.sidebar-slot--rail .sidebar:hover,
+.sidebar-slot--rail .sidebar:focus-within {
+  width: 280px;
+  padding: 28px 22px;
+  box-shadow: 6px 0 24px rgba(0, 0, 0, 0.35);
+}
+
+.sidebar-slot--rail .sidebar:not(:hover):not(:focus-within) .sidebar__logo {
+  width: 44px;
+  height: 44px;
+  border-radius: 12px;
+}
+.sidebar-slot--rail .sidebar:not(:hover):not(:focus-within) .sidebar__school,
+.sidebar-slot--rail .sidebar:not(:hover):not(:focus-within) .sidebar__label { display: none; }
+.sidebar-slot--rail .sidebar:not(:hover):not(:focus-within) .sidebar__nav { margin-top: 28px; }
+.sidebar-slot--rail .sidebar:not(:hover):not(:focus-within) .sidebar__link { justify-content: center; padding: 8px 0; }
 
 /* ---------- Botões ---------- */
 .btn-blue {
@@ -234,3 +274,22 @@ button {
 }
 
 .select--disabled { opacity: 0.5; }
+
+/* ---------- Polimento visual ---------- */
+.page-title { letter-spacing: -0.01em; }
+.btn-blue { box-shadow: 0 2px 8px rgba(0, 136, 255, 0.25); transition: filter 0.15s, transform 0.15s, box-shadow 0.15s; }
+.btn-blue:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 4px 14px rgba(0, 136, 255, 0.35); }
+.btn-blue:disabled { box-shadow: none; }
+
+.filecard,
+.dropzone,
+.banco__panel,
+.banco__bar,
+.depois__bar,
+.resumo__doc,
+.resumo__item,
+.depois__item { box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+
+.dropzone:hover { border-color: var(--blue); background: var(--accent-soft); }
+.step { transition: transform 0.15s; }
+.step:hover { transform: translateY(-2px); }

@@ -1,28 +1,34 @@
 import { createContext, useContext, useState } from 'react'
 
-// Extração em andamento: compartilhada entre Revisão, Resumo e "Revisar depois".
+// Conjunto em revisão: compartilhado entre Revisão e Resumo.
+// origem: 'extracao' | 'banco' | 'fila'. returnTo: para onde voltar ao terminar.
 const ExtracaoContext = createContext(null)
 
 export function ExtracaoProvider({ children }) {
   const [questions, setQuestions] = useState([])
-  const [file, setFile] = useState(null) // { url, name } (pré-visualização local)
+  const [file, setFile] = useState(null) // { url, name } do documento original, se ainda estiver disponível
   const [documentId, setDocumentId] = useState(null)
+  const [origem, setOrigem] = useState(null)
+  const [returnTo, setReturnTo] = useState(null)
 
-  function load(doc, fileInfo) {
+  function load(doc, fileInfo = null, from = 'extracao', back = null) {
     setQuestions(doc.questoes)
     setDocumentId(doc.id)
     setFile(fileInfo)
+    setOrigem(from)
+    setReturnTo(back)
   }
 
   function reset() {
-    if (file?.url) URL.revokeObjectURL(file.url)
     setQuestions([])
     setFile(null)
     setDocumentId(null)
+    setOrigem(null)
+    setReturnTo(null)
   }
 
   return (
-    <ExtracaoContext.Provider value={{ questions, setQuestions, file, documentId, load, reset }}>
+    <ExtracaoContext.Provider value={{ questions, setQuestions, file, documentId, origem, returnTo, load, reset }}>
       {children}
     </ExtracaoContext.Provider>
   )

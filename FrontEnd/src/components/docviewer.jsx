@@ -1,9 +1,9 @@
-function DocViewer({ url, name }) {
+function DocViewer({ url, name, emptyText = 'Nenhum documento selecionado. Envie um arquivo pelo Extrator.' }) {
   const ext = name ? name.split('.').pop().toLowerCase() : ''
 
   let content
   if (!url) {
-    content = <p>Nenhum documento selecionado. Envie um arquivo pelo Extrator.</p>
+    content = <p>{emptyText}</p>
   } else if (ext === 'pdf') {
     content = <iframe className="docviewer__frame" src={url} title={name} />
   } else if (['png', 'jpg', 'jpeg'].includes(ext)) {

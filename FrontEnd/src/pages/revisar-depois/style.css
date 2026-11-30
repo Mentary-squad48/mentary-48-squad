@@ -1,11 +1,48 @@
 @import '../resumo/style.css';
 
-.depois__list { list-style: none; margin-top: 40px; display: flex; flex-direction: column; gap: 12px; }
+.depois__bar { margin-top: 40px; display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--gray); border-radius: 20px; }
+.depois__count { flex: 1; min-width: 0; font-size: 13px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.depois__refresh { width: auto; padding: 10px; }
+.depois__back { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; background: none; border: 1px solid var(--line); border-radius: 999px; color: var(--text-soft); font-size: 14px; }
+.depois__back:hover { background: var(--field); }
+
+/* Pastas de documentos */
+.pastas { list-style: none; margin-top: 24px; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 20px; }
+.pasta {
+  width: 100%;
+  min-height: 190px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px 16px;
+  background: var(--gray);
+  border: 1px solid var(--line-soft);
+  border-radius: 20px;
+  color: var(--text);
+  text-align: center;
+  transition: border-color 0.15s, background 0.15s;
+}
+.pasta:hover { border-color: var(--blue); background: var(--accent-soft); }
+.pasta__icon { color: var(--blue-text); }
+.pasta__nome { max-width: 100%; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pasta__info { font-size: 14px; color: var(--warn-text); }
+.pasta__data { font-size: 12px; color: var(--text-muted); }
+
+/* Questões dentro da pasta */
+.depois__list { list-style: none; margin-top: 20px; display: flex; flex-direction: column; gap: 12px; }
 .depois__item {
   display: flex; align-items: center; gap: 16px;
   padding: 16px 20px; background: var(--gray); border-radius: 16px;
   border-left: 4px solid var(--warn-line);
 }
-.depois__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
-.depois__body small { color: var(--text-muted); }
-.depois__empty { margin-top: 80px; display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--text-muted); }
+.depois__body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.depois__chips { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.depois__chip { padding: 3px 10px; background: var(--field); border: 1px solid var(--blue-text); border-radius: 999px; color: var(--blue-text); font-size: 12px; }
+
+.depois__state { margin-top: 40px; display: flex; align-items: center; justify-content: center; gap: 8px; color: var(--text-muted); text-align: center; }
+.depois__state--error { color: var(--bad-text); }
+.depois__spin { animation: depois-spin 1s linear infinite; }
+@keyframes depois-spin { to { transform: rotate(360deg); } }
+.depois__empty { margin-top: 60px; display: flex; flex-direction: column; align-items: center; gap: 16px; color: var(--text-muted); }
