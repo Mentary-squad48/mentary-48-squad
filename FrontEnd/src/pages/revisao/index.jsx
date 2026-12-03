@@ -7,9 +7,9 @@ import RejectModal from '../../components/rejectmodal'
 import ThemeToggle from '../../components/themetoggle'
 import avatar from '../../assets/avatar.png'
 import { useExtracao } from '../../contexts/ExtracaoContext'
+import { BNCC, SAEB } from '../../data/mock'
 import {
   approveQuestion,
-  formatLabel,
   isDirty,
   rejectQuestion,
   saveQuestion,
@@ -20,6 +20,11 @@ import './style.css'
 const LETTERS = ['A', 'B', 'C', 'D', 'E']
 const HOME = { extracao: '/extrator', banco: '/banco', fila: '/revisar-depois' }
 const TITLES = { extracao: 'Revisão da extração', banco: 'Revisão do banco', fila: 'Revisão pendente' }
+
+// Sugestões (o campo aceita qualquer valor; nada aqui é obrigatório).
+const DISCIPLINAS = ['Língua Portuguesa', 'Matemática', 'Ciências', 'História', 'Geografia', 'Inglês', 'Artes', 'Educação Física']
+const ANOS = ['6º Ano', '7º Ano', '8º Ano', '9º Ano', '1ª Série', '2ª Série', '3ª Série']
+const DIFICULDADES = ['Fácil', 'Médio', 'Difícil']
 
 function Revisao() {
   const { state } = useLocation() // { index } opcional: abrir direto numa questão
@@ -132,14 +137,7 @@ function Revisao() {
     }
   }
 
-  const meta = [
-    formatLabel(q.disciplina),
-    formatLabel(q.ano),
-    formatLabel(q.dificuldade),
-    q.bncc,
-    q.saeb,
-    q.paginas.length ? `Pág. ${q.paginas.join(', ')}` : '',
-  ].filter(Boolean)
+  const dificuldades = DIFICULDADES.includes(q.dificuldade) || !q.dificuldade ? DIFICULDADES : [...DIFICULDADES, q.dificuldade]
 
   return (
     <div className="layout">
@@ -184,14 +182,6 @@ function Revisao() {
             {q.status === 'recusada' && <p className="notice">Recusada. Motivo: {q.motivo}</p>}
             {q.homologada && q.status === 'aprovada' && (
               <p className="notice notice--info">Esta questão já está homologada.</p>
-            )}
-
-            {meta.length > 0 && (
-              <div className="meta-chips">
-                {meta.map((m) => (
-                  <span key={m} className="meta-chip">{m}</span>
-                ))}
-              </div>
             )}
 
             <div className="field">
@@ -244,6 +234,50 @@ function Revisao() {
                 value={q.explicacao}
                 onChange={(e) => edit({ explicacao: e.target.value })}
               />
+            </div>
+
+            <div className="meta">
+              <h2>Metadados curriculares</h2>
+              <div className="meta-grid">
+                <div className="field">
+                  <label htmlFor="disciplina">Disciplina</label>
+                  <input id="disciplina" list="dl-disciplina" value={q.disciplina}
+                    onChange={(e) => edit({ disciplina: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="ano">Ano escolar</label>
+                  <input id="ano" list="dl-ano" value={q.ano}
+                    onChange={(e) => edit({ ano: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="dificuldade">Nível de dificuldade</label>
+                  <select id="dificuldade" value={q.dificuldade} onChange={(e) => edit({ dificuldade: e.target.value })}>
+                    <option value="">Selecione</option>
+                    {dificuldades.map((d) => <option key={d} value={d}>{d}</option>)}
+                  </select>
+                </div>
+                <div className="field">
+                  <label htmlFor="bncc">Habilidade BNCC (opcional)</label>
+                  <input id="bncc" list="dl-bncc" value={q.bncc} placeholder="Ex.: EF09HI01"
+                    onChange={(e) => edit({ bncc: e.target.value })} />
+                </div>
+                <div className="field">
+                  <label htmlFor="saeb">Descritor SAEB (opcional)</label>
+                  <input id="saeb" list="dl-saeb" value={q.saeb} placeholder="Ex.: D12"
+                    onChange={(e) => edit({ saeb: e.target.value })} />
+                </div>
+                {q.paginas.length > 0 && (
+                  <div className="field">
+                    <label>Página no documento</label>
+                    <p className="meta-static">{q.paginas.join(', ')}</p>
+                  </div>
+                )}
+              </div>
+
+              <datalist id="dl-disciplina">{DISCIPLINAS.map((d) => <option key={d} value={d} />)}</datalist>
+              <datalist id="dl-ano">{ANOS.map((a) => <option key={a} value={a} />)}</datalist>
+              <datalist id="dl-bncc">{BNCC.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}</datalist>
+              <datalist id="dl-saeb">{SAEB.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</datalist>
             </div>
 
             {errors.length > 0 && (

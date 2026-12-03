@@ -12,41 +12,54 @@ import './style.css'
 
 const POLL_MS = 2000
 
-// Fluxo: 1) envia o arquivo e recebe o id do documento
-//        2) consulta GET /documents/:id a cada 2 s enquanto statusProcessamento for PENDENTE
-//        3) PROCESSADO -> libera a revisão com as questões; ERRO -> permite tentar de novo
 function Extrator() {
   const navigate = useNavigate()
   const { load } = useExtracao()
   const [file, setFile] = useState(null)
   const [error, setError] = useState('')
-  const attempt = useRef(0) // ignora respostas de envios que já foram substituídos/removidos
+  const attempt = useRef(0)
 
   useEffect(() => {
     if (file?.status !== 'processando' || !file.documentId) return
     let alive = true
+    let polls = 0
+    const startedAt = Date.now()
 
     async function check() {
       try {
         const doc = await getDocument(file.documentId)
         if (!alive) return
+        polls += 1
         setError('')
+
+        const secs = Math.round((Date.now() - startedAt) / 1000)
+        console.debug(`[extrator] consulta ${polls}: status="${doc.status}" questões=${doc.questoes.length}`)
 
         // Se o status vier com um nome inesperado mas já houver questões, também libera.
         const pronto = doc.status === 'PROCESSADO' || (doc.status !== 'PENDENTE' && doc.status !== 'ERRO' && doc.questoes.length > 0)
 
         if (pronto) {
-          setFile((f) => ({ ...f, status: 'pronto', doc }))
+          setFile((f) => ({ ...f, status: 'pronto', doc, detail: '' }))
         } else if (doc.status === 'ERRO') {
           setFile((f) => ({ ...f, status: 'erro', error: 'A IA não conseguiu processar este documento.' }))
+        } else if (!doc.status && polls >= 5) {
+          setFile((f) => ({
+            ...f,
+            status: 'erro',
+            error: 'A API não informou o status do documento (campo statusProcessamento). Veja o console do navegador.',
+          }))
+        } else if (secs > 60 && polls > 30) {
+          // Segurança: se passar de 1 minuto e ainda não acabou, algo deu errado na API
+          setFile((f) => ({ ...f, status: 'erro', error: 'O processamento demorou muito. Tente novamente mais tarde.' }))
+        } else {
+          setFile((f) => ({ ...f, detail: `Status no servidor: ${doc.status || 'processando'} · ${secs}s` }))
         }
       } catch (err) {
         if (!alive) return
         if (err.status === 401 || err.status === 404) {
-          // erro que não vai se resolver sozinho: para de consultar e mostra o motivo
           setFile((f) => ({ ...f, status: 'erro', error: err.message }))
         } else {
-          setError(err.message) // falha de rede pontual: continua tentando
+          setError(err.message)
         }
       }
     }
@@ -70,12 +83,11 @@ function Extrator() {
       const doc = await uploadDocument(selected, (progress) => {
         if (id === attempt.current) setFile((f) => f && { ...f, progress })
       })
-      // Guarda o arquivo original: ele é usado depois, ao revisar as questões deste documento.
       rememberFile(doc.id, { url, name: selected.name })
       if (id !== attempt.current) return
-      setFile((f) => ({ ...f, documentId: doc.id, status: 'processando' }))
+      setFile((f) => ({ ...f, documentId: doc.id, status: 'processando', detail: 'Documento enviado. Aguardando a IA…' }))
     } catch (err) {
-      URL.revokeObjectURL(url) // envio falhou: o arquivo não será usado
+      URL.revokeObjectURL(url)
       if (id !== attempt.current) return
       setFile(null)
       setError(err.message)
@@ -84,12 +96,12 @@ function Extrator() {
 
   function removeFile() {
     attempt.current++
-    setFile(null) // o documento continua no servidor; só limpamos a tela
+    setFile(null)
     setError('')
   }
 
   async function retry() {
-    setFile((f) => ({ ...f, status: 'processando', error: '' }))
+    setFile((f) => ({ ...f, status: 'processando', error: '', detail: 'Reprocessando…' }))
     try {
       await retryDocument(file.documentId)
     } catch (err) {

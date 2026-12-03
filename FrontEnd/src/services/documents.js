@@ -1,4 +1,4 @@
-import { api, apiUpload } from './api'
+import { api, apiFile, apiUpload } from './api'
 
 const LETTERS = ['A', 'B', 'C', 'D', 'E']
 
@@ -35,6 +35,27 @@ function fixEncoding(text) {
   } catch {
     return s
   }
+}
+
+// Data de envio do documento: tenta os nomes mais comuns e, se não achar, qualquer campo
+// com cara de "criado/enviado/upload" cujo valor seja uma data.
+const DATE_KEYS = ['criadoEm', 'createdAt', 'enviadoEm', 'dataEnvio', 'dataUpload', 'uploadedAt', 'dataCriacao', 'dataCadastro', 'created_at', 'criado_em']
+let loggedNoDate = false
+
+function findDate(d) {
+  for (const k of DATE_KEYS) {
+    if (d?.[k] && !Number.isNaN(Date.parse(d[k]))) return d[k]
+  }
+  for (const [k, v] of Object.entries(d ?? {})) {
+    if (typeof v === 'string' && /(cria|create|envi|upload|cadastr)/i.test(k) && /^\d{4}-\d{2}-\d{2}/.test(v) && !Number.isNaN(Date.parse(v))) {
+      return v
+    }
+  }
+  if (!loggedNoDate) {
+    loggedNoDate = true
+    console.debug('[documentos] a API não enviou a data do documento. Campos recebidos:', Object.keys(d ?? {}))
+  }
+  return null
 }
 
 /* ---------- Alternativas e gabarito ---------- */
@@ -100,6 +121,11 @@ const editable = (q) => ({
   alternativas: q.alternativas,
   gabarito: q.gabarito,
   explicacao: q.explicacao,
+  disciplina: q.disciplina,
+  ano: q.ano,
+  dificuldade: q.dificuldade,
+  bncc: q.bncc,
+  saeb: q.saeb,
 })
 
 export const snapshotOf = (q) => JSON.stringify(editable(q))
@@ -113,8 +139,12 @@ export function normalizeQuestion(raw) {
   const gabarito =
     parseGabarito(pick(raw, ['gabaritoCorreto', 'gabarito', 'respostaCorreta', 'alternativaCorreta']), textos) ?? flagged
 
-  const homologada = !!pick(raw, ['ehHomologada', 'homologada'])
-  const rejeitada = String(raw.status ?? '').toUpperCase().startsWith('REJEIT')
+  // A API pode omitir "ehHomologada" em alguns selects (ex.: /questions/bank).
+  // O campo "status" sempre chega — derivamos a homologação a partir dele.
+  const statusUpper = String(raw.status ?? '').toUpperCase()
+  const homologada =
+    !!pick(raw, ['ehHomologada', 'homologada']) || statusUpper === 'HOMOLOGADA'
+  const rejeitada = statusUpper.startsWith('REJEIT')
 
   const q = {
     id: raw.id,
@@ -133,6 +163,7 @@ export function normalizeQuestion(raw) {
     dificuldade: raw.dificuldade ?? meta.dificuldade ?? '',
     ano: pick(raw, ['anoEscolar', 'ano']) ?? meta.ano_escolar ?? '',
     prova: meta.prova ?? '',
+    metaRaw: meta, // metadata original: preservada ao salvar alterações
     paginas: Array.isArray(meta.source_pages) ? meta.source_pages : [],
     documentoId: pick(raw, ['documentoId', 'documento_id']) ?? raw.documento?.id ?? null,
     documentoNome: fixEncoding(
@@ -144,14 +175,17 @@ export function normalizeQuestion(raw) {
 }
 
 export function normalizeDocument(raw) {
-  const d = raw?.data ?? raw?.documento ?? raw
+  // IMPORTANTE: A API do Mentary envia o objeto envelopado como { document: { ... } }.
+  // Precisamos extrair dele para que o statusProcessamento e as questões apareçam.
+  const d = raw?.data ?? raw?.documento ?? raw?.document ?? raw
+  
   const nome = fixEncoding(pick(d, ['nomeArquivo', 'nomeOriginal', 'nome', 'titulo', 'fileName', 'filename']) ?? '')
   return {
     id: d.id,
     // A API chama o campo de "statusProcessamento": PENDENTE | PROCESSADO | ERRO
     status: String(pick(d, ['statusProcessamento', 'status', 'estado']) ?? '').toUpperCase(),
     nome,
-    criadoEm: pick(d, ['criadoEm', 'createdAt', 'enviadoEm', 'dataEnvio']) ?? null,
+    criadoEm: findDate(d),
     questoes: (d.questoes ?? d.questions ?? []).map((q) => ({
       ...normalizeQuestion(q),
       documentoId: d.id,
@@ -162,17 +196,35 @@ export function normalizeDocument(raw) {
 
 /* ---------- Rotas (README do back-end) ---------- */
 
-export const uploadDocument = async (file, onProgress) =>
-  normalizeDocument(await apiUpload('/documents', file, onProgress))
+export async function uploadDocument(file, onProgress) {
+  const raw = await apiUpload('/documents', file, onProgress)
+  const doc = normalizeDocument(raw ?? {})
+
+  // O id é o que permite consultar o processamento; sem ele a tela ficaria esperando para sempre.
+  if (!doc.id) {
+    const d = raw?.data ?? raw?.documento ?? raw?.document ?? raw ?? {}
+    doc.id = pick(d, ['documentoId', 'documentId', 'uuid']) ?? pick(raw ?? {}, ['documentoId', 'documentId'])
+  }
+  if (!doc.id) {
+    console.error('[upload] resposta sem id do documento:', raw)
+    const campos = Object.keys(raw ?? {}).join(', ') || 'nenhum'
+    throw new Error(`A API aceitou o arquivo, mas não devolveu o id do documento (campos recebidos: ${campos}).`)
+  }
+  return doc
+}
 
 export const listDocuments = async () => toList(await api('/documents')).map(normalizeDocument)
 
 export const getDocument = async (id) => normalizeDocument(await api(`/documents/${id}`))
 
+// Arquivo original: a API devolve { url } (link temporário) ou o próprio arquivo.
+export const getDocumentFile = (id) => apiFile(`/documents/${id}/file`)
+
 export const retryDocument = (id) => api(`/documents/${id}/retry`, { method: 'POST' })
 
 // Banco de Questões ativo: só homologadas.
-export const listBank = async () => toList(await api('/questions/bank')).map(normalizeQuestion)
+export const listBank = async () =>
+  toList(await api('/questions/bank')).map(normalizeQuestion).filter((q) => q.homologada)
 
 // Fila de revisão: questões pendentes (nem homologadas, nem rejeitadas).
 export const listReviewQueue = async () => toList(await api('/questions/review-queue')).map(normalizeQuestion)
@@ -192,6 +244,20 @@ export async function saveQuestion(q) {
   if (JSON.stringify(q.alternativas) !== JSON.stringify(before.alternativas)) body.alternativas = q.alternativas
   if (q.gabarito !== before.gabarito) body.gabaritoCorreto = LETTERS[q.gabarito] // "A".."E"
   if (q.explicacao !== before.explicacao) body.explicacao = q.explicacao || null
+  if (q.disciplina !== before.disciplina) body.componenteCurricular = q.disciplina || null
+  if (q.saeb !== before.saeb) body.descritorSaeb = q.saeb || null
+
+  // BNCC, ano e dificuldade ficam em "metadata": reenvia o objeto inteiro com os campos trocados.
+  if (['bncc', 'ano', 'dificuldade', 'saeb'].some((k) => q[k] !== before[k])) {
+    body.metadata = {
+      ...q.metaRaw,
+      bncc: q.bncc || null,
+      habilidade_bncc: q.bncc || null,
+      ano_escolar: q.ano || null,
+      dificuldade: q.dificuldade || null,
+      descritor: q.saeb || null,
+    }
+  }
 
   if (Object.keys(body).length === 0) return
   await api(`/questions/${q.serverId}`, { method: 'PATCH', body })
@@ -203,7 +269,8 @@ export async function listPendingByDocument() {
   const [queueRes, docsRes] = await Promise.allSettled([listReviewQueue(), listDocuments()])
   if (queueRes.status === 'rejected') throw queueRes.reason
 
-  const queue = queueRes.value
+  // Só pendentes de verdade: homologadas e rejeitadas nunca entram em "Revisar depois".
+  const queue = queueRes.value.filter((q) => q.status === 'pendente')
   const docs = docsRes.status === 'fulfilled' ? docsRes.value : []
   const pendingIds = new Set(queue.map((q) => q.id))
   const placed = new Set()
@@ -225,5 +292,8 @@ export async function listPendingByDocument() {
     add(q.documentoId ?? 'sem-documento', q.documentoNome, null, q)
   }
 
-  return [...groups.values()].map((g) => ({ ...g, nome: g.nome || 'Documento sem nome' }))
+  const time = (g) => Date.parse(g.criadoEm ?? '') || 0
+  return [...groups.values()]
+    .map((g) => ({ ...g, nome: g.nome || 'Documento sem nome' }))
+    .sort((a, b) => time(b) - time(a)) // mais recentes primeiro
 }

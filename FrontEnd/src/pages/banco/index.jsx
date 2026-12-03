@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertCircle, BookOpen, Calculator, ClipboardCheck, Dna, Info, Landmark, Loader2, Plus, RefreshCw, Search } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { AlertCircle, BookOpen, Calculator, Dna, Info, Landmark, Loader2, Plus, RefreshCw, Search } from 'lucide-react'
 import Sidebar from '../../components/sidebar'
 import Select from '../../components/select'
 import ThemeToggle from '../../components/themetoggle'
@@ -12,6 +12,16 @@ import { fileForQuestions } from '../../services/sessionFiles'
 import './style.css'
 
 const EMPTY = { disciplina: '', ano: '', dificuldade: '' }
+const STORAGE_KEY = 'banco:filtros'
+
+// Os filtros sobrevivem a sair da tela (ex.: abrir a revisão e voltar).
+function readSaved() {
+  try {
+    return JSON.parse(sessionStorage.getItem(STORAGE_KEY)) ?? {}
+  } catch {
+    return {}
+  }
+}
 
 // Ícone pela disciplina (padrão: livro).
 function iconFor(disciplina) {
@@ -28,6 +38,7 @@ const distinct = (list, key) =>
 
 export default function Banco() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [params, setParams] = useSearchParams()
   const { load } = useExtracao()
   const [questoes, setQuestoes] = useState([])
@@ -35,10 +46,12 @@ export default function Banco() {
   const [error, setError] = useState('')
   const [aviso, setAviso] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
-  const [filters, setFilters] = useState(EMPTY)
-  const [busca, setBusca] = useState('')
+  const [filters, setFilters] = useState(() => ({ ...EMPTY, ...(readSaved().filters ?? {}) }))
+  const [busca, setBusca] = useState(() => readSaved().busca ?? '')
   const [selecionada, setSelecionada] = useState(null) // questão aberta no popup
+  const autoStarted = useRef(false)
 
+  // location.key muda a cada navegação → refaz o fetch sempre que o usuário entra em /banco.
   useEffect(() => {
     let alive = true
     setLoading(true)
@@ -50,11 +63,47 @@ export default function Banco() {
     return () => {
       alive = false
     }
-  }, [reloadKey])
+  }, [reloadKey, location.key])
+
+  // Guarda os filtros.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(STORAGE_KEY, JSON.stringify({ filters, busca }))
+    } catch {
+      /* sessionStorage indisponível: ignora */
+    }
+  }, [filters, busca])
+
+  // Se a lista mudou e um valor filtrado não existe mais, solta o filtro
+  // (senão a lista fica vazia e o campo parece "em branco").
+  useEffect(() => {
+    if (loading || questoes.length === 0) return
+    setFilters((prev) => {
+      const next = { ...prev }
+      let changed = false
+      for (const key of Object.keys(prev)) {
+        if (prev[key] && !questoes.some((q) => q[key] === prev[key])) {
+          next[key] = ''
+          changed = true
+        }
+      }
+      return changed ? next : prev
+    })
+  }, [questoes, loading])
+
+  // A questão aberta no popup acompanha a lista atualizada.
+  useEffect(() => {
+    setSelecionada((atual) => (atual ? (questoes.find((q) => q.id === atual.id) ?? null) : atual))
+  }, [questoes])
 
   // Vindo do menu lateral ("Revisar homologadas"): abre direto a revisão de todas as questões.
   useEffect(() => {
-    if (params.get('revisar') !== '1' || loading) return
+    if (params.get('revisar') !== '1') {
+      autoStarted.current = false
+      return
+    }
+    if (loading || autoStarted.current) return
+    autoStarted.current = true // evita disparar duas vezes (modo estrito do React)
     setParams({}, { replace: true }) // limpa o parâmetro para não repetir ao voltar
     if (error) return
     if (questoes.length > 0) {
@@ -76,11 +125,11 @@ export default function Banco() {
     [questoes, filters, busca],
   )
 
+  const filtrando = busca !== '' || Object.values(filters).some(Boolean)
   const setFilter = (key) => (v) => setFilters((f) => ({ ...f, [key]: v }))
-
-  function revisarTodas() {
-    load({ id: null, questoes: lista }, fileForQuestions(lista), 'banco', '/banco')
-    navigate('/revisao', { state: { index: 0 } })
+  const limpar = () => {
+    setFilters(EMPTY)
+    setBusca('')
   }
 
   return (
@@ -97,14 +146,14 @@ export default function Banco() {
               <Select label="Disciplina" value={filters.disciplina} onChange={setFilter('disciplina')} options={distinct(questoes, 'disciplina')} />
               <Select label="Ano escolar" value={filters.ano} onChange={setFilter('ano')} options={distinct(questoes, 'ano')} />
               <Select label="Dificuldade" value={filters.dificuldade} onChange={setFilter('dificuldade')} options={distinct(questoes, 'dificuldade')} />
-              <button className="btn-blue" onClick={() => setFilters(EMPTY)}>Limpar</button>
+              <button className="btn-blue" onClick={limpar} disabled={!filtrando}>Limpar</button>
             </div>
           </aside>
 
           <section className="banco__content">
             <div className="banco__bar">
               <p className="banco__count">
-                {loading ? 'Carregando…' : `${lista.length} questões homologadas`}
+                {loading ? 'Carregando…' : `${lista.length} ${lista.length === 1 ? 'questão homologada' : 'questões homologadas'}`}
               </p>
               <label className="banco__search">
                 <Search size={18} />
@@ -125,14 +174,6 @@ export default function Banco() {
               </p>
             )}
 
-            {!loading && !error && lista.length > 0 && (
-              <div className="banco__review">
-                <button className="btn-outline banco__review-btn" onClick={revisarTodas}>
-                  <ClipboardCheck size={18} /> Revisar {lista.length === 1 ? 'a questão' : `as ${lista.length} questões`}
-                </button>
-              </div>
-            )}
-
             {loading && (
               <p className="banco__state"><Loader2 size={20} className="banco__spin" /> Buscando questões…</p>
             )}
@@ -150,7 +191,10 @@ export default function Banco() {
             )}
 
             {!loading && !error && questoes.length > 0 && lista.length === 0 && (
-              <p className="banco__state">Nenhuma questão com esses filtros.</p>
+              <p className="banco__state">
+                Nenhuma questão com esses filtros.
+                <button className="banco__clear" onClick={limpar}>Limpar filtros</button>
+              </p>
             )}
 
             <ul className="banco__grid">
@@ -168,7 +212,7 @@ export default function Banco() {
                       <span className="card__text">{q.enunciado}</span>
 
                       <span className="card__chips">
-                        {[q.ano, q.dificuldade, q.bncc].filter(Boolean).map((v) => (
+                        {[q.ano, q.dificuldade, q.bncc, q.saeb].filter(Boolean).map((v) => (
                           <span key={v} className="card__chip">{formatLabel(v)}</span>
                         ))}
                       </span>

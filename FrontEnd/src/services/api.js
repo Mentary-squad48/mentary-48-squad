@@ -107,3 +107,35 @@ export async function apiUpload(path, file, onProgress) {
   if (r.status >= 200 && r.status < 300) return r.data
   throw rejected(r.status, r.data)
 }
+
+// Busca um arquivo do servidor. Aceita as duas formas: JSON { url } (link temporário) ou o arquivo em si.
+export async function apiFile(path) {
+  async function send(token) {
+    try {
+      return await fetch(`${BASE_URL}${path}`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    } catch {
+      throw offline()
+    }
+  }
+
+  let res = await send(await getToken())
+  if (res.status === 401) {
+    const token = await refreshToken()
+    if (!token) throw new ApiError('Sessão expirada. Entre novamente.', 401)
+    res = await send(token)
+  }
+
+  if (!res.ok) {
+    let body = null
+    try { body = await res.json() } catch { /* sem corpo JSON */ }
+    throw rejected(res.status, body)
+  }
+
+  if ((res.headers.get('content-type') ?? '').includes('application/json')) {
+    const data = await res.json()
+    const url = data?.url ?? data?.signedUrl ?? data?.link
+    if (!url) throw new ApiError('A API não devolveu o link do arquivo.', 500)
+    return { url, remote: true }
+  }
+  return { url: URL.createObjectURL(await res.blob()), remote: false }
+}

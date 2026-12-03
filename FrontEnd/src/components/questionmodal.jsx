@@ -30,7 +30,7 @@ export default function QuestionModal({ question: q, onClose }) {
     ['Habilidade BNCC', q.bncc],
     ['Descritor SAEB', q.saeb],
     ['Página', q.paginas.length ? q.paginas.join(', ') : ''],
-  ].filter(([, value]) => value)
+  ]
 
   return (
     <div className="qmodal__overlay" onClick={onClose}>
@@ -78,19 +78,17 @@ export default function QuestionModal({ question: q, onClose }) {
             </section>
           )}
 
-          {details.length > 0 && (
-            <section>
-              <h3>Detalhes</h3>
-              <dl className="qmodal__details">
-                {details.map(([label, value]) => (
-                  <div key={label}>
-                    <dt>{label}</dt>
-                    <dd>{value}</dd>
-                  </div>
-                ))}
-              </dl>
-            </section>
-          )}
+                    <section>
+            <h3>Detalhes</h3>
+            <dl className="qmodal__details">
+              {details.map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd className={value ? '' : 'is-empty'}>{value || 'Não informado'}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </div>
       </div>
     </div>

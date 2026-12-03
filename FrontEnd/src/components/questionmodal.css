@@ -80,3 +80,4 @@
 .qmodal__details div { padding: 10px 14px; background: var(--gray); border-radius: 12px; }
 .qmodal__details dt { font-size: 12px; color: var(--text-muted); }
 .qmodal__details dd { margin-top: 2px; font-weight: 500; }
+.qmodal__details dd.is-empty { color: var(--text-muted); font-weight: 400; }

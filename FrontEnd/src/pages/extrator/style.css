@@ -111,3 +111,5 @@
 .status--erro { color: var(--bad-text); }
 .filecard__error { color: var(--bad-text); }
 .filecard__retry { width: auto; align-self: flex-start; padding: 6px 16px; font-size: 14px; }
+
+.filecard__detail { color: var(--text-muted); }

@@ -1,20 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertCircle, ArrowLeft, ClipboardCheck, Folder, Loader2, RefreshCw } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Calendar, ClipboardCheck, ExternalLink, Folder, Info, Loader2, RefreshCw } from 'lucide-react'
 import Sidebar from '../../components/sidebar'
 import ThemeToggle from '../../components/themetoggle'
 import avatar from '../../assets/avatar.png'
 import { useExtracao } from '../../contexts/ExtracaoContext'
 import { formatLabel, listPendingByDocument } from '../../services/documents'
-import { fileForQuestions } from '../../services/sessionFiles'
+import { ensureFile, fileForQuestions } from '../../services/sessionFiles'
 import './style.css'
 
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
 
-function formatDate(value) {
+function formatDateTime(value) {
   if (!value) return ''
   const d = new Date(value)
-  return Number.isNaN(d.getTime()) ? '' : d.toLocaleDateString('pt-BR')
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' })
 }
 
 export default function RevisarDepois() {
@@ -24,6 +24,7 @@ export default function RevisarDepois() {
   const [grupos, setGrupos] = useState([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
+  const [notice, setNotice] = useState('')
   const [reloadKey, setReloadKey] = useState(0)
 
   const docId = params.get('doc')
@@ -59,6 +60,20 @@ export default function RevisarDepois() {
     navigate('/revisao', { state: { index: 0 } })
   }
 
+  // Abre o PDF/imagem original em outra aba (se o servidor entregar o arquivo).
+  async function verOriginal(grupo) {
+    setNotice('')
+    const win = window.open('', '_blank') // abre já, para o navegador não bloquear o popup
+    try {
+      const f = await ensureFile(grupo.id, grupo.nome)
+      if (win) win.location.href = f.url
+      else window.open(f.url, '_blank')
+    } catch (err) {
+      win?.close()
+      setNotice(`Não foi possível abrir o documento original: ${err.message}`)
+    }
+  }
+
   return (
     <div className="layout">
       <Sidebar />
@@ -77,7 +92,7 @@ export default function RevisarDepois() {
             {loading
               ? 'Carregando…'
               : aberto
-                ? `${aberto.nome} · ${plural(aberto.questoes.length, 'questão pendente', 'questões pendentes')}`
+                ? `${aberto.nome} · ${plural(aberto.questoes.length, 'questão pendente', 'questões pendentes')}${formatDateTime(aberto.criadoEm) ? ` · enviado em ${formatDateTime(aberto.criadoEm)}` : ''}`
                 : `${plural(grupos.length, 'documento', 'documentos')} · ${plural(total, 'questão pendente', 'questões pendentes')}`}
           </p>
           <button className="btn-outline depois__refresh" onClick={() => setReloadKey((k) => k + 1)}
@@ -85,11 +100,20 @@ export default function RevisarDepois() {
             <RefreshCw size={18} />
           </button>
           {aberto && (
-            <button className="btn-blue" onClick={() => revisar(aberto, aberto.questoes)}>
-              <ClipboardCheck size={18} /> Revisar todas deste documento
-            </button>
+            <>
+              <button className="btn-outline depois__original" onClick={() => verOriginal(aberto)}>
+                <ExternalLink size={18} /> Ver documento original
+              </button>
+              <button className="btn-blue" onClick={() => revisar(aberto, aberto.questoes)}>
+                <ClipboardCheck size={18} /> Revisar todas deste documento
+              </button>
+            </>
           )}
         </div>
+
+        {notice && (
+          <p className="depois__notice" role="status"><Info size={18} /> {notice}</p>
+        )}
 
         {loading && <p className="depois__state"><Loader2 size={20} className="depois__spin" /> Buscando questões…</p>}
 
@@ -109,16 +133,21 @@ export default function RevisarDepois() {
         {/* Pastas: um documento por pasta */}
         {!loading && !error && !aberto && grupos.length > 0 && (
           <ul className="pastas">
-            {grupos.map((g) => (
-              <li key={g.id}>
-                <button className="pasta" onClick={() => setParams({ doc: g.id })}>
-                  <Folder size={44} className="pasta__icon" />
-                  <span className="pasta__nome" title={g.nome}>{g.nome}</span>
-                  <span className="pasta__info">{plural(g.questoes.length, 'questão pendente', 'questões pendentes')}</span>
-                  {formatDate(g.criadoEm) && <span className="pasta__data">Enviado em {formatDate(g.criadoEm)}</span>}
-                </button>
-              </li>
-            ))}
+            {grupos.map((g) => {
+              const data = formatDateTime(g.criadoEm)
+              return (
+                <li key={g.id}>
+                  <button className="pasta" onClick={() => setParams({ doc: g.id })}>
+                    <Folder size={64} className="pasta__icon" />
+                    <span className="pasta__nome" title={g.nome}>{g.nome}</span>
+                    <span className="pasta__badge">{plural(g.questoes.length, 'questão pendente', 'questões pendentes')}</span>
+                    <span className={`pasta__data ${data ? '' : 'is-empty'}`}>
+                      <Calendar size={14} /> {data ? `Enviado em ${data}` : 'Data de envio não informada'}
+                    </span>
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
 

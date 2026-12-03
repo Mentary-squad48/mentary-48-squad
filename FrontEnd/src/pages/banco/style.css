@@ -1,7 +1,7 @@
 .banco { margin-top: 48px; display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
 .banco__side { display: flex; flex-direction: column; gap: 20px; }
 .banco__panel { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; background: var(--gray); border-radius: 20px; }
-.banco__panel .btn-blue { align-self: center; }
+.banco__panel .btn-blue { width: 100%; justify-content: center; } /* Botão "Limpar" alinhado com os Selects */
 
 .banco__bar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--gray); border-radius: 20px; }
 .banco__count { flex: 1; font-size: 13px; color: var(--text-muted); }
@@ -9,9 +9,6 @@
 .banco__search input { border: none; outline: none; background: transparent; color: var(--text); font: inherit; min-width: 180px; }
 .banco__search:focus-within { outline: 2px solid var(--blue); border-color: transparent; }
 .banco__refresh { width: auto; padding: 10px; }
-
-.banco__review { margin-top: 16px; display: flex; justify-content: flex-end; }
-.banco__review-btn { width: auto; padding: 10px 20px; font-size: 14px; }
 
 .banco__notice { margin-top: 16px; display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; color: var(--warn-text); font-size: 14px; }
 
@@ -50,3 +47,6 @@
 .card__source { max-width: 100%; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 @media (max-width: 900px) { .banco { grid-template-columns: 1fr; } }
+
+.banco__clear { margin-left: 8px; background: none; border: none; color: var(--blue-text); font-weight: 700; text-decoration: underline; }
+.banco__panel .btn-blue:disabled { box-shadow: none; }
