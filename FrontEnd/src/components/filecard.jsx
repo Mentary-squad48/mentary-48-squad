@@ -1,6 +1,7 @@
 import { FileText, Trash2, Loader2, CheckCircle2, AlertCircle } from 'lucide-react'
 
 const STATUS = {
+  pendente: { label: 'Aguardando envio', icon: <FileText size={16} /> }, // <-- Adicionado
   processando: { label: 'Processando (IA/OCR)', icon: <Loader2 size={16} className="spin" /> },
   pronto: { label: 'Pronto para revisão', icon: <CheckCircle2 size={16} /> },
   erro: { label: 'Falha no processamento', icon: <AlertCircle size={16} /> },
@@ -31,19 +32,14 @@ function FileCard({ file, onRemove, onRetry }) {
         <small>{formatSize(file.size)}</small>
 
         {file.status === 'enviando' ? (
-          <div
-            className="progress"
-            role="progressbar"
-            aria-valuenow={file.progress}
-            aria-valuemin={0}
-            aria-valuemax={100}
-          >
+          <div className="progress" role="progressbar" aria-valuenow={file.progress} aria-valuemin={0} aria-valuemax={100}>
             <div className="progress__bar" style={{ width: `${file.progress}%` }} />
           </div>
         ) : (
           <span className={`status status--${file.status}`}>
-            {STATUS[file.status].icon}
-            {STATUS[file.status].label}
+            {/* O ponto de interrogação evita que a tela quebre se o status não existir */}
+            {STATUS[file.status]?.icon} 
+            {STATUS[file.status]?.label || 'Aguardando...'}
           </span>
         )}
 

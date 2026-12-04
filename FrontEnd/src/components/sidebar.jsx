@@ -1,71 +1,62 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { ClipboardCheck, Clock, FileText, Library, LogOut, User } from 'lucide-react'
-import { useAuth } from '../contexts/AuthContext'
+import { Menu, X, FileText, ClipboardList, BookOpen, LogOut } from 'lucide-react'
+import { supabase } from "../services/supabase";
 
-const MOBILE_QUERY = '(max-width: 900px)'
-
-function useIsMobile() {
-  const [mobile, setMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches)
-  useEffect(() => {
-    const mq = window.matchMedia(MOBILE_QUERY)
-    const onChange = (e) => setMobile(e.matches)
-    mq.addEventListener('change', onChange)
-    return () => mq.removeEventListener('change', onChange)
-  }, [])
-  return mobile
-}
-
-const linkClass = ({ isActive }) => `sidebar__link ${isActive ? 'active' : ''}`
-
-// compact: Revisão/Resumo e telas pequenas mostram só os ícones; a barra abre sozinha ao passar
-// o mouse (ou ao focar/tocar) e fecha ao sair, sem precisar de botão.
-function Sidebar({ compact = false }) {
-  const { logout } = useAuth()
+export default function Sidebar() {
+  const [isOpen, setIsOpen] = useState(true)
   const navigate = useNavigate()
-  const mobile = useIsMobile()
-  const rail = compact || mobile
 
-  async function sair() {
-    await logout()
-    navigate('/login', { replace: true })
+  async function handleLogout() {
+    await supabase.auth.signOut()
+    navigate('/login')
   }
 
   return (
-    <div className={`sidebar-slot ${rail ? 'sidebar-slot--rail' : ''}`}>
-      <aside className="sidebar" aria-label="Menu principal">
+    <>
+      {/* O slot reserva o espaço na tela (no celular ele vai sumir via CSS) */}
+      <div className={`sidebar-slot ${!isOpen ? 'sidebar-slot--closed' : ''}`}></div>
+
+      {/* O menu em si */}
+      <aside className={`sidebar ${!isOpen ? 'sidebar--closed' : ''}`}>
+        <button onClick={() => setIsOpen(false)} className="sidebar__close-btn" aria-label="Fechar menu">
+          <X size={24} />
+        </button>
+
         <div className="sidebar__logo">
-          <User size={64} strokeWidth={1.5} />
+          <span style={{ fontSize: '32px', fontWeight: 'bold' }}>M</span>
         </div>
-        <h2 className="sidebar__school">Escola municipal de Santana</h2>
+        <h2 className="sidebar__school">Mentary</h2>
 
         <nav className="sidebar__nav">
-          <NavLink to="/banco" className={linkClass} title="Banco de questões">
-            <Library size={22} />
-            <span className="sidebar__label">Banco de questões</span>
+          <NavLink to="/extrator" className={({ isActive }) => `sidebar__link ${isActive ? 'active' : ''}`}>
+            <FileText />
+            <span className="sidebar__label">Extrator</span>
           </NavLink>
-
-          <NavLink to="/extrator" className={linkClass} title="Extrator de questões">
-            <FileText size={22} />
-            <span className="sidebar__label">Extrator de questões</span>
+          <NavLink to="/banco" className={({ isActive }) => `sidebar__link ${isActive ? 'active' : ''}`}>
+            <BookOpen />
+            <span className="sidebar__label">Banco de Questões</span>
           </NavLink>
-
-          <NavLink to="/revisar-depois" className={linkClass} title="Revisar depois">
-            <Clock size={22} />
-            <span className="sidebar__label">Revisar depois</span>
+          <NavLink to="/revisar-depois" className={({ isActive }) => `sidebar__link ${isActive ? 'active' : ''}`}>
+            <ClipboardList />
+            <span className="sidebar__label">Revisar Depois</span>
           </NavLink>
-
         </nav>
 
         <div className="sidebar__footer">
-          <button className="sidebar__link" onClick={sair} title="Sair">
-            <LogOut size={22} />
+          <button className="sidebar__link" onClick={handleLogout}>
+            <LogOut />
             <span className="sidebar__label">Sair</span>
           </button>
         </div>
       </aside>
-    </div>
+
+      {/* Botão hambúrguer que aparece quando o menu está fechado */}
+      {!isOpen && (
+        <button onClick={() => setIsOpen(true)} className="sidebar__open-btn" aria-label="Abrir menu">
+          <Menu size={28} />
+        </button>
+      )}
+    </>
   )
 }
-
-export default Sidebar

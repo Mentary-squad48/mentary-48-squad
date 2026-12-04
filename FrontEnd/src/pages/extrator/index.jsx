@@ -15,10 +15,12 @@ const POLL_MS = 2000
 function Extrator() {
   const navigate = useNavigate()
   const { load } = useExtracao()
-  const [file, setFile] = useState(null)
+  const [file, setFile] = useState(null) 
+  const [selectedBlob, setSelectedBlob] = useState(null) // Guarda o arquivo temporariamente
   const [error, setError] = useState('')
   const attempt = useRef(0)
 
+  // Lógica de Polling (Verificar processamento)
   useEffect(() => {
     if (file?.status !== 'processando' || !file.documentId) return
     let alive = true
@@ -33,9 +35,6 @@ function Extrator() {
         setError('')
 
         const secs = Math.round((Date.now() - startedAt) / 1000)
-        console.debug(`[extrator] consulta ${polls}: status="${doc.status}" questões=${doc.questoes.length}`)
-
-        // Se o status vier com um nome inesperado mas já houver questões, também libera.
         const pronto = doc.status === 'PROCESSADO' || (doc.status !== 'PENDENTE' && doc.status !== 'ERRO' && doc.questoes.length > 0)
 
         if (pronto) {
@@ -43,14 +42,9 @@ function Extrator() {
         } else if (doc.status === 'ERRO') {
           setFile((f) => ({ ...f, status: 'erro', error: 'A IA não conseguiu processar este documento.' }))
         } else if (!doc.status && polls >= 5) {
-          setFile((f) => ({
-            ...f,
-            status: 'erro',
-            error: 'A API não informou o status do documento (campo statusProcessamento). Veja o console do navegador.',
-          }))
+          setFile((f) => ({ ...f, status: 'erro', error: 'A API não informou o status do documento.' }))
         } else if (secs > 60 && polls > 30) {
-          // Segurança: se passar de 1 minuto e ainda não acabou, algo deu errado na API
-          setFile((f) => ({ ...f, status: 'erro', error: 'O processamento demorou muito. Tente novamente mais tarde.' }))
+          setFile((f) => ({ ...f, status: 'erro', error: 'O processamento demorou muito.' }))
         } else {
           setFile((f) => ({ ...f, detail: `Status no servidor: ${doc.status || 'processando'} · ${secs}s` }))
         }
@@ -72,31 +66,48 @@ function Extrator() {
     }
   }, [file?.status, file?.documentId])
 
-  async function selectFile(selected) {
-    const id = ++attempt.current
+  // Apenas SELECIONA o arquivo (Não envia para o servidor)
+  function selectFile(selected) {
+    attempt.current++
     const url = URL.createObjectURL(selected)
-
     setError('')
-    setFile({ name: selected.name, size: selected.size, url, status: 'enviando', progress: 0 })
+    setSelectedBlob(selected)
+    setFile({ 
+      name: selected.name, 
+      size: selected.size, 
+      url, 
+      status: 'pendente', 
+      detail: 'Arquivo pronto. Clique em Iniciar para extrair.' 
+    })
+  }
+
+  // Chamado quando o usuário clica no botão "Iniciar Extração"
+  async function startExtraction() {
+    if (!selectedBlob) return
+    const id = attempt.current
+    
+    setFile((f) => ({ ...f, status: 'enviando', progress: 0 }))
 
     try {
-      const doc = await uploadDocument(selected, (progress) => {
+      const doc = await uploadDocument(selectedBlob, (progress) => {
         if (id === attempt.current) setFile((f) => f && { ...f, progress })
       })
-      rememberFile(doc.id, { url, name: selected.name })
+      
+      rememberFile(doc.id, { url: file.url, name: selectedBlob.name })
+      
       if (id !== attempt.current) return
       setFile((f) => ({ ...f, documentId: doc.id, status: 'processando', detail: 'Documento enviado. Aguardando a IA…' }))
+      setSelectedBlob(null) // Limpa o arquivo temporário, pois já foi enviado
     } catch (err) {
-      URL.revokeObjectURL(url)
       if (id !== attempt.current) return
-      setFile(null)
-      setError(err.message)
+      setFile((f) => ({ ...f, status: 'pendente', error: err.message })) // Volta para pendente se der erro no upload
     }
   }
 
   function removeFile() {
     attempt.current++
     setFile(null)
+    setSelectedBlob(null)
     setError('')
   }
 
@@ -116,6 +127,8 @@ function Extrator() {
 
   const total = file?.doc?.questoes.length ?? 0
   const ready = file?.status === 'pronto' && total > 0
+  const isPending = file?.status === 'pendente'
+  const isProcessing = file?.status === 'enviando' || file?.status === 'processando'
 
   return (
     <div className="layout">
@@ -129,12 +142,24 @@ function Extrator() {
         <div className="extrator__body">
           <div className="extrator__left">
             <FileCard file={file} onRemove={removeFile} onRetry={retry} />
+            
             {file?.status === 'pronto' && total === 0 && (
               <p className="extrator__error">Nenhuma questão foi encontrada neste documento.</p>
             )}
-            <button className="btn-blue extrator__review" disabled={!ready} onClick={review}>
-              {ready ? `Revisar ${total} ${total === 1 ? 'questão' : 'questões'}` : 'Revisar questões'}
-            </button>
+
+            {/* Botão para iniciar o envio manual */}
+            {isPending && (
+              <button className="btn-blue extrator__review" onClick={startExtraction}>
+                Iniciar Extração
+              </button>
+            )}
+
+            {/* Botão de Revisão normal */}
+            {!isPending && (
+              <button className="btn-blue extrator__review" disabled={!ready || isProcessing} onClick={review}>
+                {isProcessing ? 'Aguarde...' : ready ? `Revisar ${total} ${total === 1 ? 'questão' : 'questões'}` : 'Revisar questões'}
+              </button>
+            )}
           </div>
 
           <div className="extrator__right">
