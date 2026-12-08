@@ -109,6 +109,7 @@ Configure **Authorization → Bearer Token** com o mesmo token e clique em **Sen
 - `ERRO`: a extração falhou. Consulte os logs recentes do Render para identificar a causa.
 
 O token deve pertencer ao mesmo usuário que enviou o arquivo. Se a resposta disser que falta o token, confira a configuração **Authorization** da requisição GET.
+O retorno do documento inclui `tarefaExtracao.status`, `tentativas`, `maxTentativas` e `ultimoErro`. Falhas transitórias são tentadas novamente automaticamente, com espera crescente e até cinco tentativas.
 
 ## 6. Repetir o processamento de um documento com falha
 
@@ -162,14 +163,14 @@ Use `PATCH /api/v1/questions/ID-DA-QUESTAO` com o token do proprietário do docu
   "gabaritoCorreto": "B",
   "componenteCurricular": "Matemática",
   "descritorSaeb": "D23",
+  "codigoBncc": "EF09MA01",
   "metadata": {
-    "bncc": "EF09MA01",
     "dificuldade": "MÉDIA"
   }
 }
 ```
 
-O campo `metadata` é mesclado com os metadados já existentes. Gabarito e alternativas são validados antes da homologação.
+`codigoBncc` consulta a BNCC API e só associa códigos encontrados; use `null` para remover a associação. Consulte uma habilidade com `GET /api/v1/curriculum/bncc?codigo=EF09MA01`. Configure `BNCC_API_KEY` no backend antes de testar essas operações. Não envie campos `bncc` ou `habilidade_bncc` em `metadata`; a API preenche esses valores após validar o código. Os outros campos de `metadata` são mesclados com os metadados já existentes. Gabarito e alternativas são validados antes da homologação.
 
 ## 9. Homologar ou rejeitar
 

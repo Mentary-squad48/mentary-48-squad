@@ -44,9 +44,15 @@ O esquema segue a entrega e agora inclui a referência opcional ao usuário do S
 
 A migração inicial habilita Row Level Security (RLS) em todas as tabelas públicas e não cria políticas de acesso público. Isso bloqueia intencionalmente o acesso pelas funções `anon` e `authenticated` do Supabase até que a autenticação Mentary e as políticas por usuário sejam implementadas. A conexão PostgreSQL confiável do Prisma é exclusiva do servidor e nunca deve ser exposta no navegador. Não adicione políticas permissivas com `USING (true)` como atalho.
 
+## Consultar habilidades BNCC
+
+O catálogo BNCC não é armazenado nem importado no PostgreSQL. As consultas e a validação de códigos usam a [BNCC API](https://bncc.api.br), uma iniciativa independente e sem vínculo com o MEC. Crie uma conta, verifique o e-mail e gere uma chave no [portal da BNCC API](https://bncc.api.br/portal/signup); configure-a como `BNCC_API_KEY` no `.env` local ou como segredo do backend em produção. Não exponha essa chave no navegador nem a envie ao Git.
+
+O backend consulta a API determinística para códigos e listagens. O parâmetro `q` usa busca semântica com IA, identificada na resposta como não oficial; os códigos sugeridos nessa busca são confirmados pela consulta determinística antes de serem retornados como habilidades. O extrator também verifica códigos sugeridos pela IA, e a curadoria valida o `codigoBncc` antes de associá-lo à questão. Não é necessário criar tabela, aplicar migração ou importar habilidades BNCC.
+
 ## Extrair questões
 
-Instale as dependências com `npm install`, configure `GEMINI_API_KEY` e execute:
+Instale as dependências com `npm install`, configure `GEMINI_API_KEY` e `BNCC_API_KEY` e execute:
 
 ```cmd
 npm run extract
@@ -56,7 +62,7 @@ O teste de exemplo chama o Gemini e imprime o JSON das questões extraídas. PDF
 
 ## API de extração autenticada
 
-Copie `.env.example` para `.env` e configure `GEMINI_API_KEY`, `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`. O bucket privado atual é `mentary-question-assets`; `CORS_ORIGINS` e `PORT` já têm valores padrão para desenvolvimento local. O arquivo `.env.example` corresponde à API e ao fluxo de extração atuais. Mantenha a chave `service_role` somente no backend.
+Copie `.env.example` para `.env` e configure `GEMINI_API_KEY`, `BNCC_API_KEY`, `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` e `SUPABASE_SERVICE_ROLE_KEY`. O bucket privado atual é `mentary-question-assets`; `CORS_ORIGINS` e `PORT` já têm valores padrão para desenvolvimento local. O arquivo `.env.example` corresponde à API e ao fluxo de extração atuais. Mantenha as chaves `service_role` e BNCC API somente no backend.
 
 O código do backend está organizado em `src/`: as rotas ficam em `src/routes`, a validação dos tokens Supabase em `src/middleware`, e a lógica do banco, Storage e extração em `src/lib` e `src/services`. O esquema, as migrações e a configuração Prisma permanecem na raiz do pacote para que a CLI do Prisma os encontre.
 
@@ -89,11 +95,12 @@ A API aceita tokens de acesso do Supabase Auth no cabeçalho `Authorization`.
 - `POST /api/v1/documents/:id/retry` — tenta processar novamente um documento com falha usando o arquivo armazenado.
 - `GET /api/v1/questions/review-queue` — lista as questões pendentes de revisão, de documentos processados e pertencentes ao usuário autenticado.
 - `GET /api/v1/questions/:id` — consulta uma questão do usuário autenticado.
-- `PATCH /api/v1/questions/:id` — edita enunciado, texto-base, alternativas, explicação, gabarito, componente curricular, descritor SAEB e metadados.
+- `PATCH /api/v1/questions/:id` — edita enunciado, texto-base, alternativas, explicação, gabarito, componente curricular, descritor SAEB e metadados; use `codigoBncc` para consultar e associar uma habilidade pela BNCC API.
 - `PATCH /api/v1/questions/:id/approve` — valida os dados mínimos e homologa a questão, registrando o validador e a data da decisão.
 - `PATCH /api/v1/questions/:id/reject` — rejeita uma questão com motivo, registrando rastreabilidade da decisão.
 - `GET /api/v1/questions/rejected` — lista as questões rejeitadas do usuário.
 - `GET /api/v1/questions/bank` — lista somente as questões homologadas que compõem o Banco de Questões ativo.
+- `GET /api/v1/curriculum/bncc` — consulta a BNCC API por `codigo`, busca semântica `q`, `componenteCurricular`, `areaConhecimento` e `anoEscolar`, com paginação `page`/`pageSize`; configure `BNCC_API_KEY` no backend.
 - `GET /api/v1/simulados/questions` — pesquisa questões homologadas com filtros `componenteCurricular`, `anoEscolar`, `bncc`, `descritorSaeb`, `dificuldade` e paginação `page`/`pageSize`.
 - `POST /api/v1/simulados` — monta um simulado em ordem a partir de questões homologadas da conta.
 - `GET /api/v1/simulados` e `GET /api/v1/simulados/:id` — lista os simulados do usuário ou consulta seus detalhes com questões ordenadas.
@@ -104,7 +111,7 @@ A API aceita tokens de acesso do Supabase Auth no cabeçalho `Authorization`.
 
 Consulte o endpoint do documento até o estado mudar para `PROCESSADO` ou `ERRO`. Se houver falha, tente novamente pela rota de retry. Novas contas Auth recebem o papel `DOCENTE`; a API não aceita a atribuição de papel por metadados enviados pelo cliente. As consultas Prisma são filtradas pela propriedade do usuário. O RLS continua habilitado para as APIs públicas do Supabase; o Prisma usa uma conexão confiável exclusiva do servidor.
 
-As tarefas de extração são executadas no processo Node, e documentos pendentes são retomados quando o servidor inicia. Não execute várias instâncias da API sem implementar uma forma de reservar as tarefas no banco. A API não aplica migrações automaticamente.
+As tarefas de extração ficam persistidas em `tarefa_extracao`. O worker reserva cada tarefa atomicamente no PostgreSQL, renova a reserva durante o processamento e pode retomar tarefas abandonadas após reinícios. Falhas recebem até cinco tentativas com espera crescente; depois disso, o documento vai para `ERRO` e pode ser reenfileirado pela rota de retry. A fila suporta múltiplas instâncias do worker com `FOR UPDATE SKIP LOCKED`. As consultas de documentos também retornam o estado da tarefa e o último erro. A API não aplica migrações automaticamente.
 
 A migração `prisma/migrations/20261023120000_auth_extraction_api/migration.sql` já foi aplicada ao projeto Supabase de produção. Revise e faça backup de produção antes de aplicar qualquer migração futura.
 
@@ -119,14 +126,14 @@ Crie um serviço **Node Web Service** com:
 - Comando de início: `npm start`
 - Caminho de verificação de integridade: `/health`
 
-Configure as credenciais como variáveis de ambiente do serviço Render, não no Git: `GEMINI_API_KEY`, `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_BUCKET`. Configure `CORS_ORIGINS` com a origem exata do front-end quando ele existir. O Render fornece `PORT`; não defina a porta diretamente no código. Não configure `NODE_ENV=production` durante a compilação se isso fizer o npm omitir as ferramentas de desenvolvimento necessárias para compilar.
+Configure as credenciais como variáveis de ambiente do serviço Render, não no Git: `GEMINI_API_KEY`, `BNCC_API_KEY`, `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_BUCKET`. Configure `CORS_ORIGINS` com a origem exata do front-end quando ele existir. O Render fornece `PORT`; não defina a porta diretamente no código. Não configure `NODE_ENV=production` durante a compilação se isso fizer o npm omitir as ferramentas de desenvolvimento necessárias para compilar.
 
-Não execute migrações do banco durante a compilação ou a inicialização. Atualmente, a API processa extrações no próprio processo Node; use apenas uma instância e considere o plano gratuito como uma opção de teste, não como garantia de processamento em segundo plano, pois o serviço pode suspender. Uma implantação confiável com várias instâncias exige reserva/fila persistente de tarefas no banco e dimensionamento adequado dos recursos.
+Não execute migrações do banco durante a compilação ou a inicialização. A fila persistente evita perder tarefas em reinícios, mas o worker ainda consome recursos da instância web e uma suspensão do plano gratuito pausa o processamento até o serviço voltar. Dimensione a concorrência e os recursos de acordo com o volume de extrações.
 
 Para acesso dos desenvolvedores, configuração local, testes Auth e upload, além de orientações de segurança, consulte [GUIA_ACESSO_E_CONTINUIDADE.md](./GUIA_ACESSO_E_CONTINUIDADE.md).
 
 ## Segurança
 
 - `.env` é ignorado pelo Git. Nunca registre no Git a senha do banco, a chave de serviço do Supabase ou a chave de API do Gemini.
-- Mantenha conexões de banco e credenciais `service_role` somente em processos confiáveis do backend; nunca as coloque no código do navegador.
+- Mantenha conexões de banco, credenciais `service_role` e `BNCC_API_KEY` somente em processos confiáveis do backend; nunca as coloque no código do navegador.
 - O tempo real de processamento depende da complexidade do arquivo, da cota/disponibilidade do Gemini e da concorrência. A meta de 15 minutos precisa ser medida com PDFs representativos.
