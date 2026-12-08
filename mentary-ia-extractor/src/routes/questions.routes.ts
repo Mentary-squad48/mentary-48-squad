@@ -13,6 +13,7 @@ import {
   listRejectedQuestions,
   listReviewQueue,
 } from '../services/review-queue.service.js';
+import { buscarHabilidadeBncc } from '../services/bncc.service.js';
 import { ensureUsuario } from '../services/user.service.js';
 
 const router = Router();
@@ -102,6 +103,14 @@ router.patch('/:id', requireSupabaseUser, async (request: Request, response: Res
     }
   }
 
+  const habilidadeBncc = patch.codigoBncc
+    ? await buscarHabilidadeBncc(patch.codigoBncc)
+    : null;
+  if (patch.codigoBncc && !habilidadeBncc) {
+    response.status(400).json({ error: `O código BNCC "${patch.codigoBncc}" não foi encontrado na BNCC API.` });
+    return;
+  }
+
   const data: Prisma.QuestaoUpdateInput = {};
   if (patch.enunciado !== undefined) data['enunciado'] = patch.enunciado;
   if (patch.textoBase !== undefined) data['textoBase'] = patch.textoBase;
@@ -110,11 +119,18 @@ router.patch('/:id', requireSupabaseUser, async (request: Request, response: Res
   if (patch.gabaritoCorreto !== undefined) data['gabaritoCorreto'] = patch.gabaritoCorreto;
   if (patch.descritorSaeb !== undefined) data['descritorSaeb'] = patch.descritorSaeb;
   if (patch.alternativas !== undefined) data['alternativas'] = patch.alternativas;
-  if (patch.metadata !== undefined) {
+  if (patch.metadata !== undefined || patch.codigoBncc !== undefined) {
     const baseMetadata = typeof current.metadata === 'object' && current.metadata !== null && !Array.isArray(current.metadata)
       ? current.metadata as Record<string, unknown>
       : {};
-    data['metadata'] = toPrismaJson({ ...baseMetadata, ...patch.metadata });
+    const metadata = { ...baseMetadata, ...patch.metadata };
+    if (patch.codigoBncc !== undefined) {
+      metadata['bncc'] = habilidadeBncc?.codigo ?? null;
+      metadata['habilidade_bncc'] = habilidadeBncc?.descricao ?? null;
+      delete metadata['bncc_sugerida'];
+      delete metadata['habilidade_bncc_sugerida'];
+    }
+    data['metadata'] = toPrismaJson(metadata);
   }
   if (current.status === 'REJEITADA') {
     data['status'] = 'PENDENTE';

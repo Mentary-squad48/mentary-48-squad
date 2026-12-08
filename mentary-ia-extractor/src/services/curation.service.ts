@@ -8,6 +8,7 @@ export type CurationPatch = {
   componenteCurricular?: string | null;
   gabaritoCorreto?: string | null;
   descritorSaeb?: string | null;
+  codigoBncc?: string | null;
   metadata?: Record<string, unknown>;
 };
 
@@ -48,6 +49,7 @@ export function validateCurationPatch(body: unknown): CurationPatch {
     'componenteCurricular',
     'gabaritoCorreto',
     'descritorSaeb',
+    'codigoBncc',
     'metadata',
   ]);
   const unknownFields = Object.keys(body).filter((field) => !allowed.has(field));
@@ -69,6 +71,15 @@ export function validateCurationPatch(body: unknown): CurationPatch {
   if ('explicacao' in body) patch.explicacao = optionalText(body['explicacao'], 'explicacao', 20_000);
   if ('componenteCurricular' in body) patch.componenteCurricular = optionalText(body['componenteCurricular'], 'componenteCurricular', 255);
   if ('descritorSaeb' in body) patch.descritorSaeb = optionalText(body['descritorSaeb'], 'descritorSaeb', 255);
+  if ('codigoBncc' in body) {
+    if (body['codigoBncc'] === null) {
+      patch.codigoBncc = null;
+    } else if (typeof body['codigoBncc'] === 'string' && /^EF\d{2}[A-Z]{2,3}\d{2}$/i.test(body['codigoBncc'].trim())) {
+      patch.codigoBncc = body['codigoBncc'].trim().toUpperCase();
+    } else {
+      throw new CurationValidationError('O campo "codigoBncc" deve conter um código BNCC do Ensino Fundamental ou null.');
+    }
+  }
   if ('gabaritoCorreto' in body) {
     if (body['gabaritoCorreto'] === null) {
       patch.gabaritoCorreto = null;
@@ -95,10 +106,15 @@ export function validateCurationPatch(body: unknown): CurationPatch {
     patch.alternativas = alternativas;
   }
   if ('metadata' in body) {
-    if (!isRecord(body['metadata'])) {
+    const metadataValue = body['metadata'];
+    if (!isRecord(metadataValue)) {
       throw new CurationValidationError('O campo "metadata" deve ser um objeto JSON.');
     }
-    patch.metadata = body['metadata'];
+    if (['bncc', 'habilidade_bncc', 'bncc_sugerida', 'habilidade_bncc_sugerida']
+      .some((field) => field in metadataValue)) {
+      throw new CurationValidationError('Use o campo "codigoBncc" para validar a habilidade pela BNCC API.');
+    }
+    patch.metadata = metadataValue;
   }
   return patch;
 }

@@ -3,7 +3,7 @@ import { Router, type Request, type Response } from 'express';
 import multer from 'multer';
 import { prisma } from '../lib/prisma.js';
 import { requireSupabaseUser } from '../middleware/auth.js';
-import { scheduleExtraction } from '../services/extraction.service.js';
+import { retryExtractionTask } from '../services/extraction-queue.service.js';
 import { ensureUsuario } from '../services/user.service.js';
 import {
   removeStoredAsset,
@@ -72,18 +72,22 @@ router.post('/', requireSupabaseUser, upload.single('file'), async (request: Req
   let asset: StoredAsset | undefined;
   try {
     const name = path.basename(request.file.originalname).slice(0, 255);
-    asset = await uploadSourceBuffer(request.file.buffer, name, contentType, usuarioId);
-    const document = await prisma.documento.create({
-      data: {
-        usuarioId,
-        nomeArquivo: name,
-        storageBucket: asset.bucket,
-        storagePath: asset.path,
-        contentType: asset.contentType,
-      },
-      select: { id: true, nomeArquivo: true, statusProcessamento: true },
+    const uploadedAsset = await uploadSourceBuffer(request.file.buffer, name, contentType, usuarioId);
+    asset = uploadedAsset;
+    const document = await prisma.$transaction(async (transaction) => {
+      const created = await transaction.documento.create({
+        data: {
+          usuarioId,
+          nomeArquivo: name,
+          storageBucket: uploadedAsset.bucket,
+          storagePath: uploadedAsset.path,
+          contentType: uploadedAsset.contentType,
+        },
+        select: { id: true, nomeArquivo: true, statusProcessamento: true },
+      });
+      await transaction.tarefaExtracao.create({ data: { documentoId: created.id } });
+      return created;
     });
-    scheduleExtraction(document.id);
     response.status(202).json({ document });
   } catch (error) {
     if (asset) {
@@ -106,6 +110,15 @@ router.get('/', requireSupabaseUser, async (request, response) => {
       id: true,
       nomeArquivo: true,
       statusProcessamento: true,
+      tarefaExtracao: {
+        select: {
+          status: true,
+          tentativas: true,
+          maxTentativas: true,
+          disponivelEm: true,
+          ultimoErro: true,
+        },
+      },
       questoes: { select: questionSelection },
     },
   });
@@ -124,6 +137,15 @@ router.get('/:id', requireSupabaseUser, async (request, response) => {
       id: true,
       nomeArquivo: true,
       statusProcessamento: true,
+      tarefaExtracao: {
+        select: {
+          status: true,
+          tentativas: true,
+          maxTentativas: true,
+          disponivelEm: true,
+          ultimoErro: true,
+        },
+      },
       questoes: { select: questionSelection },
     },
   });
@@ -140,20 +162,11 @@ router.post('/:id/retry', requireSupabaseUser, async (request, response) => {
     return;
   }
   const usuarioId = await ensureUsuario(request.authenticatedUser);
-  const result = await prisma.documento.updateMany({
-    where: {
-      id: documentId,
-      usuarioId,
-      statusProcessamento: 'ERRO',
-      storagePath: { not: null },
-    },
-    data: { statusProcessamento: 'PENDENTE' },
-  });
-  if (result.count === 0) {
+  const queued = await retryExtractionTask(documentId, usuarioId);
+  if (!queued) {
     response.status(404).json({ error: 'Documento com falha não encontrado para este usuário.' });
     return;
   }
-  scheduleExtraction(documentId);
   response.status(202).json({ id: documentId, statusProcessamento: 'PENDENTE' });
 });
 
