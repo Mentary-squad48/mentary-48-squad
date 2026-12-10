@@ -75,6 +75,7 @@ model Documento {
   id                  String              @id @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   usuarioId           String              @map("usuario_id") @db.Uuid
   nomeArquivo         String              @map("nome_arquivo") @db.VarChar
+  criadoEm            DateTime            @default(now()) @map("criado_em") @db.Timestamp(3)
   storageBucket       String?             @map("storage_bucket") @db.VarChar
   storagePath         String?             @map("storage_path") @db.VarChar
   contentType         String?             @map("content_type") @db.VarChar

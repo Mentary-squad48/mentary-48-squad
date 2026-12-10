@@ -30,6 +30,7 @@ export async function listReviewQueue(usuarioId: string) {
         select: {
           id: true,
           nomeArquivo: true,
+          criadoEm: true,
         },
       },
     },
@@ -57,7 +58,7 @@ export async function listQuestionBank(usuarioId: string) {
       status: true,
       validadorId: true,
       dataValidacao: true,
-      documento: { select: { id: true, nomeArquivo: true } },
+      documento: { select: { id: true, nomeArquivo: true, criadoEm: true } },
     },
   });
 }
@@ -83,7 +84,7 @@ export async function listRejectedQuestions(usuarioId: string) {
       motivoRejeicao: true,
       validadorId: true,
       dataValidacao: true,
-      documento: { select: { id: true, nomeArquivo: true } },
+      documento: { select: { id: true, nomeArquivo: true, criadoEm: true } },
     },
   });
 }
