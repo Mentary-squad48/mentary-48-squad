@@ -1,25 +1,22 @@
 # Mentary: guia técnico para desenvolvedores
 
-Este guia registra o estado técnico atual e orienta desenvolvedores autorizados a configurar e testar o backend. O projeto Supabase compartilhado está marcado como **PRODUCTION**; alterações no banco e permissões exigem cuidado.
+Este guia cobre o front-end e o backend do Mentary. O repositório contém o front-end React/Vite em `FrontEnd/` e a API Express/Prisma em `mentary-ia-extractor/`. O projeto Supabase compartilhado está marcado como **PRODUCTION**; confirme o destino e o status das migrações antes de qualquer alteração.
 
-## O que já foi feito e testado
+## O que existe no repositório
 
-- PostgreSQL do Supabase configurado para o Prisma; extensão `pgvector` 0.8.2 confirmada.
-- As migrações inicial e de integração Auth/extrator foram aplicadas. O status do Prisma foi confirmado como atualizado.
-- Criado o bucket privado `mentary-question-assets` no Supabase Storage.
-- API Express implementada para validar tokens Supabase Auth, associar identidades autenticadas ao modelo de usuário, receber arquivos e filtrar documentos pelo proprietário. O código está separado entre `src/routes`, `src/middleware`, `src/services` e `src/lib`.
-- Uma imagem real foi enviada e processada pelo Gemini. O documento terminou como `PROCESSADO` e a questão foi salva como rascunho (`ehHomologada: false`).
-- O gabarito e o descritor SAEB dessa extração ficaram vazios (`null`), então ainda precisam de revisão humana.
-- Testes do extrator, validação do schema Prisma, geração do cliente e verificação TypeScript passaram.
+- **Front-end:** login Supabase Auth, extrator/upload, revisão de questões, resumo, fila "Revisar Depois" e Banco de Questões. Os arquivos estão em `FrontEnd/src/`; a API de dados fica em `FrontEnd/src/services/`.
+- **Backend:** API Express com autenticação Supabase, upload para Storage privado, extração com Gemini, fila de extração persistente no PostgreSQL, revisão/homologação, simulados e consulta BNCC pela BNCC API.
+- **Datas de documentos:** o modelo `Documento` inclui `criadoEm`; a migration `20261210193000_document_created_at` precisa ser aplicada a cada banco que ainda não a tenha.
+- **Deploy:** há um endereço de API Render documentado em `TESTES_API.md`. Isso não significa que esteja saudável no momento; confirme `/health` e o painel Render antes de testar. Não há configuração nem URL de hospedagem do front-end registrada neste repositório.
+- **Segredos:** credenciais do PostgreSQL, `SUPABASE_SERVICE_ROLE_KEY`, `GEMINI_API_KEY` e `BNCC_API_KEY` ficam apenas no backend. O front-end usa apenas `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` e `VITE_API_URL`.
 
-## Limites atuais
+## Limites e cuidados atuais
 
-- Ainda não existe uma interface web de login, envio e revisão. O teste foi feito por PowerShell/cURL.
-- A API foi executada localmente em `http://localhost:3000`. Isso não a publica na internet: outras pessoas em outros computadores não conseguem usar o seu `localhost`. Para acesso remoto, será necessário hospedar a API em um servidor confiável e configurar HTTPS, variáveis secretas e regras de rede.
-- O pacote agora tem build e início de produção (`npm run build` e `npm start`), verificados localmente; a API ainda não está hospedada.
-- O processamento em segundo plano roda dentro do processo Node. Não rode múltiplas réplicas da API sem adicionar um mecanismo de reserva de tarefas no banco.
-- A API permite aprovar questões, mas ainda não oferece uma rota para editar o enunciado, alternativas e gabarito antes da aprovação.
-- O Supabase Auth e o acesso ao dashboard são coisas diferentes: convite de membro do projeto não cria automaticamente uma identidade de teste no Auth.
+- As telas do front-end existem e consomem a API, mas não há indicação no repositório de um serviço de hospedagem para elas. Para uso local, inicie o backend e o Vite em terminais separados.
+- A URL de API usada nos testes publicados está em `TESTES_API.md`; se `/health` não retornar `{"status":"ok"}`, verifique o estado e os logs do Render.
+- A fila persistente reserva tarefas com bloqueio no PostgreSQL (`FOR UPDATE SKIP LOCKED`), permitindo múltiplos workers depois que a migration da fila estiver aplicada no banco. Não faça deploy de código que dependa da fila antes de confirmar `npm run db:status`.
+- A curadoria permite editar questões pendentes/rejeitadas e aprová-las após revisão humana; questões homologadas não são editadas diretamente.
+- Supabase Auth e acesso ao dashboard Supabase são diferentes: um convite de membro do projeto não cria uma identidade de usuário de teste.
 
 ## Acesso dos desenvolvedores ao projeto Supabase
 
@@ -55,10 +52,10 @@ Requisitos: Git, Node.js/npm compatíveis com o projeto e acesso aprovado às cr
    npm install
    ```
 
-3. Copie `.env.example` para `.env`, sem apagar valores que já existam:
+3. Crie `.env` a partir do exemplo somente se ainda não existir, para não sobrescrever credenciais já configuradas:
 
    ```powershell
-   Copy-Item .env.example .env
+   if (-not (Test-Path .env)) { Copy-Item .env.example .env }
    ```
 
 4. Preencha o `.env` local usando credenciais do ambiente de desenvolvimento. Obtenha `SUPABASE_URL` e a chave pública nas configurações do projeto Supabase; obtenha as credenciais PostgreSQL pelo botão **Connect**. A chave Gemini vem do Google AI Studio e deve ser disponibilizada conforme a política de segredos da equipe.
@@ -66,6 +63,7 @@ Requisitos: Git, Node.js/npm compatíveis com o projeto e acesso aprovado às cr
    ```env
    GEMINI_API_KEY=
    GEMINI_MODEL=gemini-3.8-flash
+   BNCC_API_KEY=
    DATABASE_URL=
    DIRECT_URL=
    SUPABASE_URL=
@@ -90,7 +88,7 @@ Requisitos: Git, Node.js/npm compatíveis com o projeto e acesso aprovado às cr
    npm run db:status
    ```
 
-   Em um ambiente atualizado, o status esperado é `Database schema is up to date!`.
+   O status `Database schema is up to date!` só é esperado depois que todas as migrations versionadas necessárias àquele ambiente forem aplicadas.
 
 9. Inicie a API:
 
@@ -105,6 +103,16 @@ Requisitos: Git, Node.js/npm compatíveis com o projeto e acesso aprovado às cr
    ```
 
    A resposta esperada é `{"status":"ok"}`. A raiz `http://localhost:3000/` não é uma página web e pode responder `Cannot GET /`.
+
+10. Em outro terminal, inicie o front-end:
+
+    ```powershell
+    cd ..\FrontEnd
+    npm install
+    if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+    ```
+
+    Configure o `.env` de `FrontEnd` com `VITE_API_URL=http://localhost:3000`, `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY`. Em seguida, rode `npm run dev` e abra a URL indicada pelo Vite (normalmente `http://localhost:5173`). Não coloque nesse arquivo a chave `service_role`, a chave do Gemini/BNCC ou as URLs de conexão do PostgreSQL. Os detalhes estão em [`../FrontEnd/README.md`](../FrontEnd/README.md).
 
 ## Testar rotas autenticadas localmente
 
@@ -164,26 +172,34 @@ Rotas disponíveis:
 | Método e rota | Uso |
 |---|---|
 | `GET /health` | Verificar se a API local está ativa. |
-| `POST /api/v1/documents` | Enviar um arquivo multipart no campo `file`. |
-| `GET /api/v1/documents` | Listar somente documentos do usuário autenticado. |
-| `GET /api/v1/documents/:id` | Consultar estado e questões de um documento próprio. |
+| `POST /api/v1/documents` | Enviar um arquivo multipart no campo `file`; cria o documento e a tarefa de extração. |
+| `GET /api/v1/documents` | Listar documentos próprios, incluindo `criadoEm`, estado da tarefa e questões. |
+| `GET /api/v1/documents/:id` | Consultar documento próprio, `criadoEm`, estado da tarefa e questões. |
 | `POST /api/v1/documents/:id/retry` | Tentar novamente um processamento com falha, do próprio usuário. |
+| `GET /api/v1/questions/review-queue` | Listar questões pendentes para revisão. |
+| `GET /api/v1/questions/bank` | Listar questões homologadas. |
+| `GET /api/v1/questions/rejected` | Listar questões rejeitadas. |
+| `PATCH /api/v1/questions/:id` | Editar questão própria; `codigoBncc` é validado pela BNCC API. |
 | `PATCH /api/v1/questions/:id/approve` | Aprovar uma questão própria após revisão humana. |
+| `PATCH /api/v1/questions/:id/reject` | Rejeitar uma questão própria com motivo. |
+| `GET /api/v1/curriculum/bncc` | Consultar habilidades pela BNCC API; requer `BNCC_API_KEY` no backend. |
+| `/api/v1/simulados` | Criar e gerenciar simulados de questões homologadas. |
 
 Não compartilhe `$token`, senha, saída de login ou capturas da barra de endereço que contenham token. Feche a sessão ou revogue-a no Supabase se um token for exposto. Quando fechar o PowerShell, autentique novamente para obter outro token.
 
 ## Banco de produção e migrações
 
-O projeto Supabase está marcado como **PRODUCTION**. As duas migrações existentes já foram aplicadas e o status foi confirmado como atualizado. Não execute `npm run db:migrate` contra o banco de produção.
+O projeto Supabase está marcado como **PRODUCTION**. Não assuma que o banco está sincronizado com o schema atual: o repositório contém migrações posteriores às migrações iniciais/Auth, incluindo a fila persistente e o campo `documento.criado_em`. O status de aplicação dessas migrações deve ser verificado no banco de desenvolvimento e, com autorização, no de produção. `npm run db:status` consulta o estado; não execute `npm run db:migrate` contra produção.
 
 Antes de qualquer alteração futura:
 
 1. faça backup e obtenha aprovação do responsável pelo projeto;
 2. crie e revise a migração em um banco local/de desenvolvimento;
-3. valide a migração e confirme o destino de `DIRECT_URL`;
-4. só então use `npm run db:deploy` intencionalmente.
+3. rode `npm run db:status` e confirme o destino de `DIRECT_URL`;
+4. valide a migration e confira que todos os ambientes recebem as alterações na ordem correta;
+5. só então use `npm run db:deploy` intencionalmente.
 
-O servidor da API nunca executa migrações automaticamente. As consultas Prisma da API são feitas com credencial de servidor privilegiada; a aplicação filtra pelo proprietário, mas RLS não substitui validação e autorização cuidadosas no backend.
+O servidor da API nunca executa migrações automaticamente. Documentos existentes receberão como `criadoEm` o horário em que a migration do campo for aplicada; não há como reconstruir a data real de upload quando ela não foi registrada anteriormente. As consultas Prisma da API são feitas com credencial de servidor privilegiada; a aplicação filtra pelo proprietário, mas RLS não substitui validação e autorização cuidadosas no backend.
 
 ## Publicar a API no Render
 
@@ -201,31 +217,13 @@ npm run typecheck
 npm test
 ```
 
-### Enviar a mudança pelo fluxo da equipe
+### Enviar alterações pelo fluxo da equipe
 
-Não envie alterações diretamente para `develop` ou `main`. Partindo de `develop`, crie uma branch para a configuração de produção. Na raiz do repositório:
-
-```powershell
-git switch develop
-git pull origin develop
-git switch -c feature/us01-render-deploy-config
-git add mentary-ia-extractor\package.json mentary-ia-extractor\tsconfig.build.json mentary-ia-extractor\src\server.ts mentary-ia-extractor\README.md mentary-ia-extractor\GUIA_ACESSO_E_CONTINUIDADE.md
-git diff --cached --check
-git status --short
-```
-
-Confira a lista preparada para commit: não deve conter `.env`, `node_modules/` ou `generated/`. Se estiver correta:
-
-```powershell
-git commit -m "Configura build de produção para API no Render" -m "Co-authored-by: Copilot <223556219+Copilot@users.noreply.github.com>"
-git push -u origin feature/us01-render-deploy-config
-```
-
-Abra um Pull Request de `feature/us01-render-deploy-config` para `develop`. Aguarde a revisão e a integração do PR antes de usar essa versão no Render. Depois da integração, atualize a branch `develop` no Render se necessário.
+Não envie alterações diretamente para `develop` ou `main`. Crie uma branch de funcionalidade a partir da branch de desenvolvimento, abra um Pull Request e siga as instruções do [README da raiz](../README.md). Antes de publicar alterações do backend, valide os scripts listados acima e revise se migrations necessárias foram aplicadas ao banco de destino.
 
 ### Configurar o serviço Render
 
-Crie um serviço **Node Web Service** conectado ao repositório que contém `mentary-ia-extractor`. Use a branch `develop` depois que o PR acima estiver integrado e configure:
+Para configurar ou atualizar o serviço da API, use um **Node Web Service** conectado ao repositório. O endpoint atualmente indicado para testes está em `TESTES_API.md`; confirme o estado do serviço no painel Render antes de criar outro. Configure:
 
 - Name: um nome único para a API, por exemplo `mentary-48-squad-api`.
 - Language: `Node`.
@@ -234,7 +232,7 @@ Crie um serviço **Node Web Service** conectado ao repositório que contém `men
 - Build Command: `npm ci --include=dev && npm run build`
 - Start Command: `npm start`
 - Health Check Path: `/health`
-- Instance count: `1`.
+- Comece com uma instância; só aumente depois de confirmar no banco as migrations da fila persistente e dimensionar os recursos.
 
 O deploy do Render pode ter custo. Confira o preço exibido no painel e obtenha aprovação da equipe antes de criar um serviço pago.
 
@@ -243,13 +241,14 @@ Adicione as variáveis diretamente nas configurações de ambiente do serviço R
 | Variável | Uso |
 |---|---|
 | `GEMINI_API_KEY` | Chave do Gemini para extração. |
+| `BNCC_API_KEY` | Chave da BNCC API usada pelo backend para consultar e validar habilidades. |
 | `DATABASE_URL` | Conexão PostgreSQL da API. |
 | `DIRECT_URL` | Conexão usada pela CLI do Prisma; não é necessária no runtime, mas pode ser cadastrada para operações administrativas. |
 | `SUPABASE_URL` | URL do projeto Supabase. |
 | `SUPABASE_ANON_KEY` | Chave pública usada para validar sessões Auth. |
 | `SUPABASE_SERVICE_ROLE_KEY` | Chave privilegiada usada pelo backend para o bucket privado; nunca expor ao frontend. |
 | `SUPABASE_BUCKET` | Nome do bucket privado, atualmente `mentary-question-assets`. |
-| `CORS_ORIGINS` | Origem exata do frontend, quando estiver hospedado. Enquanto não houver frontend, não abra CORS para qualquer origem. |
+| `CORS_ORIGINS` | Origem exata do front-end quando publicado; não abra CORS para qualquer origem. |
 
 O Render fornece a variável `PORT`; não fixe outra porta no painel. Não configure segredos no Dockerfile, em comandos de build, no repositório ou no código do navegador. Não inclua comandos de migração no build ou início: o banco de produção já está atualizado.
 
@@ -259,8 +258,12 @@ Após o deploy, valide o endereço público:
 https://<endereco-do-servico>/health
 ```
 
-A resposta esperada é `{"status":"ok"}`. O processamento de documentos roda no processo Node. Mantenha uma instância; o plano gratuito pode suspender o serviço e não garante processamento contínuo em segundo plano. Não habilite múltiplas instâncias antes de implementar reserva persistente de jobs no banco. O deploy da API não cria um frontend; sem ele, não há uma interface web para os usuários finais.
+A resposta esperada é `{"status":"ok"}`. O worker consome tarefas da fila persistente no PostgreSQL e renova suas reservas; depois de confirmar as migrations no banco, múltiplas instâncias podem disputar tarefas com `FOR UPDATE SKIP LOCKED`. Um plano que suspende o serviço pausa o processamento até ele voltar.
+
+### Publicar o front-end
+
+O front-end está no diretório `FrontEnd/`, mas o repositório não registra um serviço/URL de hospedagem para ele. Para publicá-lo, use um serviço estático compatível com Vite, com diretório raiz `FrontEnd`, build `npm ci && npm run build` e diretório de saída `dist`. Configure `VITE_API_URL` com a origem HTTPS do backend, `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` nas variáveis de build. Depois, configure a origem HTTPS publicada em `CORS_ORIGINS` no backend e as URLs de redirecionamento/autenticação no Supabase. Nunca use a chave `service_role` ou credenciais de servidor no front-end.
 
 ## Validação feita
 
-Foram validados `npm run db:validate`, `npm run db:generate`, `npm run typecheck`, `npm test` (6 testes do extrator) e o build de produção `npm run build`. A integração real confirmada usou uma imagem enviada pela API e terminou `PROCESSADO`; o gabarito e o descritor retornaram nulos e precisam de revisão humana. Ainda não há front-end nem serviço hospedado para acesso remoto.
+Para validar o backend, rode `npm run db:validate`, `npm run db:generate`, `npm run typecheck`, `npm test` e `npm run build` na pasta `mentary-ia-extractor`. Para validar o front-end, rode `npm run lint` e `npm run build` na pasta `FrontEnd`. Testes locais não confirmam por si só que o banco de produção tem migrations aplicadas nem que os serviços hospedados estão saudáveis.

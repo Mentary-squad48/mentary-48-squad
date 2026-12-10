@@ -27,7 +27,7 @@ O verificador informa se o `pgvector` está habilitado. Se não estiver, habilit
 
 ## Esquema e migrações
 
-`prisma/schema.prisma` modela as sete entidades da entrega: Usuario, Documento, Questao, Simulado, ItemSimulado, RespostaSimulado e PlanoRecomposicaoIa. `Questao.embedding` é uma coluna opcional `vector(768)` para o `text-embedding-004` do Gemini, conforme a arquitetura. Um índice HNSW de cosseno é criado por SQL personalizado, porque o Prisma ainda não representa essa definição de índice pgvector.
+`prisma/schema.prisma` modela as sete entidades funcionais da entrega: Usuario, Documento, Questao, Simulado, ItemSimulado, RespostaSimulado e PlanoRecomposicaoIa. Também inclui `TarefaExtracao`, usada pela fila persistente de processamento. `Questao.embedding` é uma coluna opcional `vector(768)` para o `text-embedding-004` do Gemini, conforme a arquitetura. Um índice HNSW de cosseno é criado por SQL personalizado, porque o Prisma ainda não representa essa definição de índice pgvector.
 
 A migração inicial está em `prisma/migrations/20261022180000_init/migration.sql`. Ela cria as tabelas no esquema `public` e habilita o pgvector. Essa migração já foi aplicada ao projeto Supabase `main — PRODUCTION`. Revise toda nova migração e faça backup do banco antes de aplicá-la intencionalmente em produção.
 
@@ -90,8 +90,8 @@ A API aceita tokens de acesso do Supabase Auth no cabeçalho `Authorization`.
 - Para executar os testes passo a passo com Postman, consulte [TESTES_API.md](./TESTES_API.md).
 - Para consultar os modelos Gemini registrados e os resultados observados, consulte [MODELOS_IA_E_TESTES.md](./MODELOS_IA_E_TESTES.md).
 - `POST /api/v1/documents` — envia um arquivo multipart no campo `file` (PDF, PNG ou JPG; máximo de 25 MB). Retorna `202` enquanto a extração é executada.
-- `GET /api/v1/documents` — lista os documentos e as questões extraídas do usuário autenticado.
-- `GET /api/v1/documents/:id` — consulta o estado e as questões de um documento pertencente ao usuário.
+- `GET /api/v1/documents` — lista os documentos e as questões extraídas do usuário autenticado, incluindo `criadoEm` em cada documento.
+- `GET /api/v1/documents/:id` — consulta o estado, `criadoEm` e as questões de um documento pertencente ao usuário.
 - `POST /api/v1/documents/:id/retry` — tenta processar novamente um documento com falha usando o arquivo armazenado.
 - `GET /api/v1/questions/review-queue` — lista as questões pendentes de revisão, de documentos processados e pertencentes ao usuário autenticado.
 - `GET /api/v1/questions/:id` — consulta uma questão do usuário autenticado.
@@ -126,14 +126,16 @@ Crie um serviço **Node Web Service** com:
 - Comando de início: `npm start`
 - Caminho de verificação de integridade: `/health`
 
-Configure as credenciais como variáveis de ambiente do serviço Render, não no Git: `GEMINI_API_KEY`, `BNCC_API_KEY`, `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_BUCKET`. Configure `CORS_ORIGINS` com a origem exata do front-end quando ele existir. O Render fornece `PORT`; não defina a porta diretamente no código. Não configure `NODE_ENV=production` durante a compilação se isso fizer o npm omitir as ferramentas de desenvolvimento necessárias para compilar.
+Configure as credenciais como variáveis de ambiente do serviço Render, não no Git: `GEMINI_API_KEY`, `BNCC_API_KEY`, `DATABASE_URL`, `DIRECT_URL`, `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` e `SUPABASE_BUCKET`. Como o front-end já existe em `../FrontEnd`, configure `CORS_ORIGINS` com a origem exata onde ele estiver hospedado; para desenvolvimento local, mantenha `http://localhost:5173` e `http://127.0.0.1:5173`. O Render fornece `PORT`; não defina a porta diretamente no código. Não configure `NODE_ENV=production` durante a compilação se isso fizer o npm omitir as ferramentas de desenvolvimento necessárias para compilar.
 
 Não execute migrações do banco durante a compilação ou a inicialização. A fila persistente evita perder tarefas em reinícios, mas o worker ainda consome recursos da instância web e uma suspensão do plano gratuito pausa o processamento até o serviço voltar. Dimensione a concorrência e os recursos de acordo com o volume de extrações.
+
+Essas instruções publicam apenas o backend. O front-end React/Vite é mantido separadamente em [`../FrontEnd`](../FrontEnd/README.md); para publicá-lo, configure `VITE_API_URL`, `VITE_SUPABASE_URL` e `VITE_SUPABASE_ANON_KEY` no serviço de hospedagem do front-end. A chave `anon`/publishable é pública; não use `SUPABASE_SERVICE_ROLE_KEY` no navegador.
 
 Para acesso dos desenvolvedores, configuração local, testes Auth e upload, além de orientações de segurança, consulte [GUIA_ACESSO_E_CONTINUIDADE.md](./GUIA_ACESSO_E_CONTINUIDADE.md).
 
 ## Segurança
 
-- `.env` é ignorado pelo Git. Nunca registre no Git a senha do banco, a chave de serviço do Supabase ou a chave de API do Gemini.
+- `.env` é ignorado pelo Git. Nunca registre no Git a senha do banco, a chave de serviço do Supabase ou as chaves de API do Gemini e da BNCC.
 - Mantenha conexões de banco, credenciais `service_role` e `BNCC_API_KEY` somente em processos confiáveis do backend; nunca as coloque no código do navegador.
 - O tempo real de processamento depende da complexidade do arquivo, da cota/disponibilidade do Gemini e da concorrência. A meta de 15 minutos precisa ser medida com PDFs representativos.

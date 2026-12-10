@@ -7,6 +7,7 @@ Para consultar o histórico de modelos Gemini e os resultados de extração, vej
 ## Antes de começar
 
 - Confirme que o serviço do Render está com estado **Live** e que as variáveis de ambiente estão configuradas.
+- Confirme que a versão do backend e as migrations necessárias estão implantadas no mesmo banco. Em particular, a versão que retorna `criadoEm` exige a migration `20261210193000_document_created_at`.
 - `DATABASE_URL` deve usar a URI **Session pooler** do Supabase. Não coloque a URL completa neste documento, em capturas de tela ou em mensagens.
 - Tenha um PDF, PNG ou JPG válido de até 25 MB para o teste.
 - Use somente credenciais de teste. Nunca compartilhe `access_token`, senha, `GEMINI_API_KEY` ou `SUPABASE_SERVICE_ROLE_KEY`.
@@ -88,12 +89,13 @@ Clique em **Send**. Resultado esperado: HTTP `202` e uma resposta semelhante a:
   "document": {
     "id": "ID-DO-DOCUMENTO",
     "nomeArquivo": "arquivo.pdf",
+    "criadoEm": "2026-12-10T22:30:00.000Z",
     "statusProcessamento": "PENDENTE"
   }
 }
 ```
 
-Guarde o `id` retornado para consultar o processamento.
+`criadoEm` informa a data e hora de criação do registro do documento, em ISO 8601/UTC. Guarde o `id` retornado para consultar o processamento.
 
 ## 5. Consultar o processamento
 
@@ -109,7 +111,7 @@ Configure **Authorization → Bearer Token** com o mesmo token e clique em **Sen
 - `ERRO`: a extração falhou. Consulte os logs recentes do Render para identificar a causa.
 
 O token deve pertencer ao mesmo usuário que enviou o arquivo. Se a resposta disser que falta o token, confira a configuração **Authorization** da requisição GET.
-O retorno do documento inclui `tarefaExtracao.status`, `tentativas`, `maxTentativas` e `ultimoErro`. Falhas transitórias são tentadas novamente automaticamente, com espera crescente e até cinco tentativas.
+O retorno do documento inclui `criadoEm`, além de `tarefaExtracao.status`, `tentativas`, `maxTentativas` e `ultimoErro`. Falhas transitórias são tentadas novamente automaticamente, com espera crescente e até cinco tentativas.
 
 ## 6. Repetir o processamento de um documento com falha
 
@@ -142,7 +144,8 @@ Configure **Authorization → Bearer Token** com o token Supabase do mesmo usuá
       "gabaritoCorreto": "A",
       "documento": {
         "id": "ID-DO-DOCUMENTO",
-        "nomeArquivo": "arquivo.pdf"
+        "nomeArquivo": "arquivo.pdf",
+        "criadoEm": "2026-12-10T22:30:00.000Z"
       }
     }
   ]
@@ -247,6 +250,7 @@ A validação bloqueia a publicação se o simulado estiver vazio ou houver alte
 | Resultado | O que conferir |
 | --- | --- |
 | `401` ou mensagem de token ausente | Configure **Authorization → Bearer Token** e use um `access_token` válido. |
+| `503` em `/health` | Confirme no painel Render se o serviço está ativo, se o deploy terminou e consulte os logs. Não continue os testes enquanto a verificação de saúde não retornar `{"status":"ok"}`. |
 | `400` pedindo o campo `file` | Em **Body → form-data**, confirme a chave exata `file` e que o tipo está como **File**. |
 | `413` | O arquivo excede o limite de 25 MB. |
 | `415` | O arquivo não é um PDF, PNG ou JPG válido; teste com outro arquivo. |

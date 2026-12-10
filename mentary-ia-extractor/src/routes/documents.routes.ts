@@ -83,7 +83,7 @@ router.post('/', requireSupabaseUser, upload.single('file'), async (request: Req
           storagePath: uploadedAsset.path,
           contentType: uploadedAsset.contentType,
         },
-        select: { id: true, nomeArquivo: true, statusProcessamento: true },
+        select: { id: true, nomeArquivo: true, criadoEm: true, statusProcessamento: true },
       });
       await transaction.tarefaExtracao.create({ data: { documentoId: created.id } });
       return created;
@@ -109,6 +109,7 @@ router.get('/', requireSupabaseUser, async (request, response) => {
     select: {
       id: true,
       nomeArquivo: true,
+      criadoEm: true,
       statusProcessamento: true,
       tarefaExtracao: {
         select: {
@@ -136,6 +137,7 @@ router.get('/:id', requireSupabaseUser, async (request, response) => {
     select: {
       id: true,
       nomeArquivo: true,
+      criadoEm: true,
       statusProcessamento: true,
       tarefaExtracao: {
         select: {
