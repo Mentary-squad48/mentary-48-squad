@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { NavLink, useNavigate } from 'react-router-dom'
-import { Menu, X, FileText, ClipboardList, BookOpen, LogOut } from 'lucide-react'
+import { Menu, X, FileText, ClipboardList, BookOpen, BarChart3, LogOut } from 'lucide-react'
 import { supabase } from "../services/supabase";
 
 export default function Sidebar() {
@@ -40,6 +40,10 @@ export default function Sidebar() {
           <NavLink to="/revisar-depois" className={({ isActive }) => `sidebar__link ${isActive ? 'active' : ''}`}>
             <ClipboardList />
             <span className="sidebar__label">Revisar Depois</span>
+          </NavLink>
+          <NavLink to="/inteligencia" className={({ isActive }) => `sidebar__link ${isActive ? 'active' : ''}`}>
+            <BarChart3 />
+            <span className="sidebar__label">Inteligência Avaliativa</span>
           </NavLink>
         </nav>
 
