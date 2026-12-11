@@ -104,6 +104,7 @@ A API aceita tokens de acesso do Supabase Auth no cabeçalho `Authorization`.
 - `GET /api/v1/simulados/questions` — pesquisa questões homologadas com filtros `componenteCurricular`, `anoEscolar`, `bncc`, `descritorSaeb`, `dificuldade` e paginação `page`/`pageSize`.
 - `POST /api/v1/simulados` — monta um simulado em ordem a partir de questões homologadas da conta.
 - `GET /api/v1/simulados` e `GET /api/v1/simulados/:id` — lista os simulados do usuário ou consulta seus detalhes com questões ordenadas.
+- `GET /api/v1/simulados/:id/analytics` — agrega as respostas dos alunos (`resposta_simulado`): média geral, acerto por habilidade BNCC e descritor SAEB, distribuição das alternativas por questão (com índice de divergência) e aproveitamento/lacunas por aluno.
 - `PUT /api/v1/simulados/:id/questions` — substitui/reordena as questões de um simulado ainda não publicado.
 - `POST /api/v1/simulados/:id/validate` — verifica questões, alternativas e gabaritos, retornando distribuição por dificuldade, descritor e gabarito.
 - `POST /api/v1/simulados/:id/publish` — publica somente um simulado previamente validado sem erros impeditivos.

@@ -11,6 +11,7 @@ import Revisao from './pages/revisao'
 import Resumo from './pages/resumo'
 import RevisarDepois from './pages/revisar-depois'
 import Banco from './pages/banco'
+import InteligenciaAvaliativa from './pages/inteligencia'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
@@ -26,6 +27,7 @@ createRoot(document.getElementById('root')).render(
               <Route path="/resumo" element={<Resumo />} />
               <Route path="/revisar-depois" element={<RevisarDepois />} />
               <Route path="/banco" element={<Banco />} />
+              <Route path="/inteligencia" element={<InteligenciaAvaliativa />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

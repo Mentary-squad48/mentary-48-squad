@@ -43,10 +43,11 @@ function Extrator() {
           setFile((f) => ({ ...f, status: 'erro', error: 'A IA não conseguiu processar este documento.' }))
         } else if (!doc.status && polls >= 5) {
           setFile((f) => ({ ...f, status: 'erro', error: 'A API não informou o status do documento.' }))
-        } else if (secs > 60 && polls > 30) {
-          setFile((f) => ({ ...f, status: 'erro', error: 'O processamento demorou muito.' }))
         } else {
-          setFile((f) => ({ ...f, detail: `Status no servidor: ${doc.status || 'processando'} · ${secs}s` }))
+          // O servidor continua tentando sozinho (ex.: IA sobrecarregada) e marca ERRO se desistir:
+          // enquanto ele disser PENDENTE, seguimos aguardando em vez de declarar falha.
+          const aviso = secs > 60 ? ' · a IA está demorando, o servidor segue tentando' : ''
+          setFile((f) => ({ ...f, detail: `Status no servidor: ${doc.status || 'processando'} · ${secs}s${aviso}` }))
         }
       } catch (err) {
         if (!alive) return
@@ -114,7 +115,9 @@ function Extrator() {
   async function retry() {
     setFile((f) => ({ ...f, status: 'processando', error: '', detail: 'Reprocessando…' }))
     try {
-      await retryDocument(file.documentId)
+      // Só pede reprocessamento se o servidor de fato marcou falha; senão, apenas volta a acompanhar.
+      const doc = await getDocument(file.documentId)
+      if (doc.status === 'ERRO') await retryDocument(file.documentId)
     } catch (err) {
       setFile((f) => ({ ...f, status: 'erro', error: err.message }))
     }

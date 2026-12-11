@@ -10,6 +10,7 @@ import {
   toPrismaJson,
 } from '../services/simulados.service.js';
 import { ensureUsuario } from '../services/user.service.js';
+import { buildSimuladoAnalytics } from '../services/analytics.service.js';
 
 const router = Router();
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -175,7 +176,52 @@ router.get('/:id', requireSupabaseUser, async (request, response) => {
   response.json({ simulado });
 });
 
-router.put('/:id/questions', requireSupabaseUser, async (request, response) => {
+router.get('/:id/analytics', requireSupabaseUser, async (request, response) => {
+  const id = getId(request, response);
+  if (!id) return;
+  const usuarioId = await ensureUsuario(request.authenticatedUser);
+  const simulado = await prisma.simulado.findFirst({
+    where: { id, usuarioId },
+    select: {
+      id: true,
+      titulo: true,
+      disciplina: true,
+      status: true,
+      dataPublicacao: true,
+      itens: {
+        orderBy: { ordem: 'asc' },
+        select: {
+          questao: {
+            select: {
+              id: true,
+              enunciado: true,
+              componenteCurricular: true,
+              descritorSaeb: true,
+              gabaritoCorreto: true,
+              alternativas: true,
+              metadata: true,
+            },
+          },
+        },
+      },
+    },
+  });
+  if (!simulado) {
+    response.status(404).json({ error: 'Simulado não encontrado.' });
+    return;
+  }
+  const respostas = await prisma.respostaSimulado.findMany({
+    where: { simuladoId: id },
+    select: { questaoId: true, identificadorAluno: true, alternativaEscolhida: true, ehCorreta: true },
+  });
+  const { itens, ...info } = simulado;
+  response.json({
+    simulado: info,
+    analytics: buildSimuladoAnalytics(itens.map((item) => item.questao), respostas),
+  });
+});
+
+router.put('/:id/questions',requireSupabaseUser, async (request, response) => {
   const id = getId(request, response);
   if (!id) return;
   let questionIds: string[];

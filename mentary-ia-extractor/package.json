@@ -11,6 +11,7 @@
     "db:generate": "prisma generate",
     "db:validate": "prisma validate",
     "db:check": "tsx scripts/check-db.ts",
+    "db:seed-teste": "tsx scripts/seed-inteligencia.ts",
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:status": "prisma migrate status",

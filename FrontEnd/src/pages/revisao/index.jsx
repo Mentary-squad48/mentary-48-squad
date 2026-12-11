@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { Check, X, AlertCircle, Save } from 'lucide-react'
 import Sidebar from '../../components/sidebar'
@@ -7,10 +7,11 @@ import RejectModal from '../../components/rejectmodal'
 import ThemeToggle from '../../components/themetoggle'
 import avatar from '../../assets/avatar.png'
 import { useExtracao } from '../../contexts/ExtracaoContext'
-import { BNCC, SAEB } from '../../data/mock'
+import { listBnccSugestoes } from '../../services/analytics'
 import {
   approveQuestion,
   isDirty,
+  listBank,
   rejectQuestion,
   saveQuestion,
   snapshotOf,
@@ -35,6 +36,35 @@ function Revisao() {
   const [saved, setSaved] = useState(false)
   const [rejecting, setRejecting] = useState(false)
   const [busy, setBusy] = useState(false)
+  const [bancoQuestoes, setBancoQuestoes] = useState([])
+  const [bnccApi, setBnccApi] = useState([])
+  const disciplinaAtual = questions[current]?.disciplina ?? ''
+
+  // Sugestões reais: códigos já usados nas questões da conta + habilidades da BNCC API.
+  useEffect(() => {
+    listBank().then(setBancoQuestoes).catch(() => {})
+  }, [])
+
+  useEffect(() => {
+    let alive = true
+    const timer = setTimeout(() => {
+      listBnccSugestoes(disciplinaAtual).then((lista) => alive && setBnccApi(lista))
+    }, 400)
+    return () => { alive = false; clearTimeout(timer) }
+  }, [disciplinaAtual])
+
+  const sugestoes = useMemo(() => {
+    const bncc = new Map(bnccApi.map((b) => [b.value, b.label]))
+    const saeb = new Set()
+    for (const item of [...bancoQuestoes, ...questions]) {
+      if (item.bncc && !bncc.has(item.bncc)) bncc.set(item.bncc, item.bncc)
+      if (item.saeb) saeb.add(item.saeb)
+    }
+    return {
+      bncc: [...bncc].map(([value, label]) => ({ value, label })),
+      saeb: [...saeb].sort(),
+    }
+  }, [bancoQuestoes, questions, bnccApi])
 
   const home = returnTo ?? HOME[origem] ?? '/extrator'
   const q = questions[current]
@@ -276,8 +306,8 @@ function Revisao() {
 
               <datalist id="dl-disciplina">{DISCIPLINAS.map((d) => <option key={d} value={d} />)}</datalist>
               <datalist id="dl-ano">{ANOS.map((a) => <option key={a} value={a} />)}</datalist>
-              <datalist id="dl-bncc">{BNCC.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}</datalist>
-              <datalist id="dl-saeb">{SAEB.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</datalist>
+              <datalist id="dl-bncc">{sugestoes.bncc.map((b) => <option key={b.value} value={b.value}>{b.label}</option>)}</datalist>
+              <datalist id="dl-saeb">{sugestoes.saeb.map((s) => <option key={s} value={s} />)}</datalist>
             </div>
 
             {errors.length > 0 && (
