@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
-import { AlertCircle, BookOpen, Calculator, Dna, Info, Landmark, Loader2, Plus, RefreshCw, Search } from 'lucide-react'
+import { AlertCircle, BookOpen, Calculator, ChevronDown, Dna, Filter, Info, Landmark, Loader2, Plus, RefreshCw, Search } from 'lucide-react'
 import Sidebar from '../../components/sidebar'
 import Select from '../../components/select'
 import ThemeToggle from '../../components/themetoggle'
@@ -48,6 +48,7 @@ export default function Banco() {
   const [reloadKey, setReloadKey] = useState(0)
   const [filters, setFilters] = useState(() => ({ ...EMPTY, ...(readSaved().filters ?? {}) }))
   const [busca, setBusca] = useState(() => readSaved().busca ?? '')
+  const [filtersOpen, setFiltersOpen] = useState(false) // só vale no celular (no computador o painel sempre aparece)
   const [selecionada, setSelecionada] = useState(null) // questão aberta no popup
   const autoStarted = useRef(false)
 
@@ -125,7 +126,8 @@ export default function Banco() {
     [questoes, filters, busca],
   )
 
-  const filtrando = busca !== '' || Object.values(filters).some(Boolean)
+  const activeFilters = Object.values(filters).filter(Boolean).length
+  const filtrando = busca !== '' || activeFilters > 0
   const setFilter = (key) => (v) => setFilters((f) => ({ ...f, [key]: v }))
   const limpar = () => {
     setFilters(EMPTY)
@@ -142,7 +144,20 @@ export default function Banco() {
 
         <div className="banco">
           <aside className="banco__side">
-            <div className="banco__panel">
+            {/* Só aparece no celular: abre e fecha o painel de filtros */}
+            <button
+              className="banco__filters-toggle"
+              onClick={() => setFiltersOpen((open) => !open)}
+              aria-expanded={filtersOpen}
+              aria-controls="banco-filtros"
+            >
+              <Filter size={18} />
+              <span>Filtros</span>
+              {activeFilters > 0 && <span className="banco__filters-badge">{activeFilters}</span>}
+              <ChevronDown size={18} className={`banco__chevron ${filtersOpen ? 'is-open' : ''}`} />
+            </button>
+
+            <div id="banco-filtros" className={`banco__panel ${filtersOpen ? 'banco__panel--open' : ''}`}>
               <Select label="Disciplina" value={filters.disciplina} onChange={setFilter('disciplina')} options={distinct(questoes, 'disciplina')} />
               <Select label="Ano escolar" value={filters.ano} onChange={setFilter('ano')} options={distinct(questoes, 'ano')} />
               <Select label="Dificuldade" value={filters.dificuldade} onChange={setFilter('dificuldade')} options={distinct(questoes, 'dificuldade')} />
@@ -163,8 +178,10 @@ export default function Banco() {
                 disabled={loading} aria-label="Atualizar lista">
                 <RefreshCw size={18} />
               </button>
-              <button className="btn-blue" onClick={() => navigate('/extrator')}>
-                <Plus size={18} /> Adicionar questões
+              <button className="btn-blue banco__add" onClick={() => navigate('/extrator')} aria-label="Adicionar questões">
+                <Plus size={18} />
+                <span className="banco__add-long">Adicionar questões</span>
+                <span className="banco__add-short">Adicionar</span>
               </button>
             </div>
 

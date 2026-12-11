@@ -1,27 +1,41 @@
-.banco { margin-top: 48px; display: grid; grid-template-columns: 240px 1fr; gap: 20px; align-items: start; }
+/* ---------- Layout: filtros à esquerda, lista à direita ---------- */
+.banco { margin-top: 48px; display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 20px; align-items: start; }
+.banco__side, .banco__content { min-width: 0; } /* sem isto a coluna não encolhe e a tela estoura para a direita */
 .banco__side { display: flex; flex-direction: column; gap: 20px; }
-.banco__panel { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; background: var(--gray); border-radius: 20px; }
-.banco__panel .btn-blue { width: 100%; justify-content: center; } /* Botão "Limpar" alinhado com os Selects */
 
+.banco__panel { display: flex; flex-direction: column; align-items: stretch; gap: 14px; padding: 20px; background: var(--gray); border-radius: 20px; }
+.banco__panel .select { min-width: 0; }
+.banco__panel .btn-blue { width: 100%; justify-content: center; } /* Botão "Limpar" alinhado com os Selects */
+.banco__panel .btn-blue:disabled { box-shadow: none; }
+
+/* o botão "Filtros" só existe no celular */
+.banco__filters-toggle { display: none; }
+
+/* ---------- Barra: contagem, busca, atualizar e adicionar ---------- */
 .banco__bar { display: flex; align-items: center; gap: 12px; padding: 12px 20px; background: var(--gray); border-radius: 20px; }
-.banco__count { flex: 1; font-size: 13px; color: var(--text-muted); }
+.banco__count { flex: 1; min-width: 0; font-size: 13px; color: var(--text-muted); text-align: left; }
 .banco__search { display: flex; align-items: center; gap: 10px; padding: 10px 18px; background: var(--field); border: 1px solid var(--line-soft); border-radius: 999px; }
 .banco__search input { border: none; outline: none; background: transparent; color: var(--text); font: inherit; min-width: 180px; }
 .banco__search:focus-within { outline: 2px solid var(--blue); border-color: transparent; }
 .banco__refresh { width: auto; padding: 10px; }
+.banco__add-short { display: none; }
 
 .banco__notice { margin-top: 16px; display: flex; align-items: center; gap: 8px; padding: 12px 16px; background: var(--warn-bg); border: 1px solid var(--warn-line); border-radius: 12px; color: var(--warn-text); font-size: 14px; }
 
-.banco__state { margin-top: 40px; display: flex; align-items: center; justify-content: center; gap: 8px; text-align: center; color: var(--text-muted); }
+.banco__state { margin-top: 40px; display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 8px; text-align: center; color: var(--text-muted); }
 .banco__state--error { color: var(--bad-text); }
 .banco__spin { animation: banco-spin 1s linear infinite; }
 @keyframes banco-spin { to { transform: rotate(360deg); } }
+.banco__clear { margin-left: 8px; background: none; border: none; color: var(--blue-text); font-weight: 700; text-decoration: underline; }
 
-.banco__grid { list-style: none; margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 18px; }
+/* ---------- Cards ---------- */
+.banco__grid { list-style: none; margin-top: 20px; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 18px; }
+.banco__grid > li { min-width: 0; }
 
 /* Cada questão é um botão: clicar abre o popup */
 .card {
   width: 100%;
+  min-width: 0;
   height: 100%;
   display: flex;
   flex-direction: column;
@@ -39,14 +53,72 @@
 .card:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
 
 .card__top { display: flex; align-items: center; gap: 10px; }
-.card__icon { color: var(--blue-text); }
+.card__icon { color: var(--blue-text); flex-shrink: 0; }
 .card__disc { font-size: 13px; font-weight: 700; color: var(--blue-text); text-transform: uppercase; letter-spacing: 0.04em; }
-.card__text { flex: 1; line-height: 1.5; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
+.card__text { width: 100%; flex: 1; line-height: 1.5; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; }
 .card__chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .card__chip { padding: 4px 12px; background: var(--field); border: 1px solid var(--blue-text); border-radius: 999px; color: var(--blue-text); font-size: 12px; }
 .card__source { max-width: 100%; font-size: 12px; color: var(--text-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
-@media (max-width: 900px) { .banco { grid-template-columns: 1fr; } }
+/* ---------- Celular e tablet ---------- */
+@media (max-width: 900px) {
+  .banco { margin-top: 24px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .banco__side { gap: 10px; }
 
-.banco__clear { margin-left: 8px; background: none; border: none; color: var(--blue-text); font-weight: 700; text-decoration: underline; }
-.banco__panel .btn-blue:disabled { box-shadow: none; }
+  /* filtros recolhidos: um botão com a quantidade de filtros ativos */
+  .banco__filters-toggle {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    width: 100%;
+    min-height: 48px;
+    padding: 0 16px;
+    background: var(--gray);
+    border: 1px solid var(--line-soft);
+    border-radius: 16px;
+    color: var(--text);
+    font-size: 16px;
+    font-weight: 500;
+  }
+  .banco__filters-toggle > span:first-of-type { flex: 1; text-align: left; }
+  .banco__filters-badge {
+    min-width: 22px;
+    padding: 1px 7px;
+    background: var(--blue);
+    border-radius: 999px;
+    color: #fff;
+    font-size: 12px;
+    font-weight: 700;
+    text-align: center;
+  }
+  .banco__chevron { transition: transform 0.2s; }
+  .banco__chevron.is-open { transform: rotate(180deg); }
+
+  .banco__panel { display: none; padding: 16px; }
+  .banco__panel--open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .banco__panel .btn-blue { grid-column: 1 / -1; }
+
+  /* busca na primeira linha; contagem, atualizar e adicionar na segunda */
+  .banco__bar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    grid-template-areas: 'search search search' 'count refresh add';
+    align-items: center;
+    gap: 10px;
+    padding: 12px;
+  }
+  .banco__search { grid-area: search; min-width: 0; }
+  .banco__search input { width: 100%; min-width: 0; }
+  .banco__count { grid-area: count; }
+  .banco__refresh { grid-area: refresh; }
+  .banco__add { grid-area: add; padding: 10px 16px; }
+  .banco__add-long { display: none; }
+  .banco__add-short { display: inline; }
+
+  .banco__grid { margin-top: 14px; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
+/* telas bem estreitas: um filtro por linha */
+@media (max-width: 480px) {
+  .banco__panel--open { grid-template-columns: minmax(0, 1fr); }
+}

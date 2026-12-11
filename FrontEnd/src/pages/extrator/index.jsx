@@ -15,7 +15,7 @@ const POLL_MS = 2000
 function Extrator() {
   const navigate = useNavigate()
   const { load } = useExtracao()
-  const [file, setFile] = useState(null) 
+  const [file, setFile] = useState(null)
   const [selectedBlob, setSelectedBlob] = useState(null) // Guarda o arquivo temporariamente
   const [error, setError] = useState('')
   const attempt = useRef(0)
@@ -73,12 +73,12 @@ function Extrator() {
     const url = URL.createObjectURL(selected)
     setError('')
     setSelectedBlob(selected)
-    setFile({ 
-      name: selected.name, 
-      size: selected.size, 
-      url, 
-      status: 'pendente', 
-      detail: 'Arquivo pronto. Clique em Iniciar para extrair.' 
+    setFile({
+      name: selected.name,
+      size: selected.size,
+      url,
+      status: 'pendente',
+      detail: 'Arquivo pronto. Clique em Iniciar para extrair.',
     })
   }
 
@@ -86,22 +86,25 @@ function Extrator() {
   async function startExtraction() {
     if (!selectedBlob) return
     const id = attempt.current
-    
+
+    setError('')
     setFile((f) => ({ ...f, status: 'enviando', progress: 0 }))
 
     try {
       const doc = await uploadDocument(selectedBlob, (progress) => {
         if (id === attempt.current) setFile((f) => f && { ...f, progress })
       })
-      
+
       rememberFile(doc.id, { url: file.url, name: selectedBlob.name })
-      
+
       if (id !== attempt.current) return
       setFile((f) => ({ ...f, documentId: doc.id, status: 'processando', detail: 'Documento enviado. Aguardando a IA…' }))
       setSelectedBlob(null) // Limpa o arquivo temporário, pois já foi enviado
     } catch (err) {
       if (id !== attempt.current) return
-      setFile((f) => ({ ...f, status: 'pendente', error: err.message })) // Volta para pendente se der erro no upload
+      // Volta para "pronto para enviar" e mostra o motivo (antes o erro ficava escondido)
+      setFile((f) => ({ ...f, status: 'pendente', detail: 'Não foi possível enviar. Toque em Iniciar Extração para tentar de novo.' }))
+      setError(err.message)
     }
   }
 
@@ -145,7 +148,7 @@ function Extrator() {
         <div className="extrator__body">
           <div className="extrator__left">
             <FileCard file={file} onRemove={removeFile} onRetry={retry} />
-            
+
             {file?.status === 'pronto' && total === 0 && (
               <p className="extrator__error">Nenhuma questão foi encontrada neste documento.</p>
             )}

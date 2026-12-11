@@ -12,6 +12,7 @@ import Resumo from './pages/resumo'
 import RevisarDepois from './pages/revisar-depois'
 import Banco from './pages/banco'
 import InteligenciaAvaliativa from './pages/inteligencia'
+import './mobile.css'
 
 createRoot(document.getElementById('root')).render(
   <StrictMode>
